@@ -265,6 +265,11 @@ export function analyse(player, f) {
   const order = (slots.be4?.sure ?? 0) >= (slots.bd4?.sure ?? 0) || !slots.bd4 ? ['be4', 'bd4'] : ['bd4', 'be4'];
   for (const k of [...order, ...use.filter(k => !order.includes(k))]) plan[k] = decide(k);
   const list = use.map(k => plan[k]);
+  for (const p of list) {                                                    // a few words on why, for the banner
+    const m = p.main, d = m && Math.round(m.diff * 100), s = slots[p.slot], all = s && (p.slot === 'other' || p.slot === 'bother') ? s : m;
+    const res = all && `${pct(all.score)} in ${all.n} games`, off = all && Math.round(all.diff * 100);
+    p.short = p.verdict === 'start' ? `Only ${p.n} ${p.n === 1 ? 'game' : 'games'} so far` : p.verdict === 'replace' ? `Instead of the ${m.name}: ${res}, ${Math.abs(d)} below expected` : `${res}, ${off === 0 ? 'as expected' : `${Math.abs(off)} ${off > 0 ? 'above' : 'below'} expected`}`;
+  }
   for (const p of list) if (p.alt) p.added = extra.includes(p.alt);
   const set = [...new Set(list.map(p => p.op || (p.added && p.alt)).filter(Boolean))];
   if (['italian', 'ruy', 'scotch'].includes(plan.e5?.op)) set.splice(set.indexOf(plan.e5.op) + 1, 0, 'nf3other');

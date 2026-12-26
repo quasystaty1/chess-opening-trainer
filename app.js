@@ -2,7 +2,7 @@ import { Chess } from './chess.js';
 // A cached page from before this script needs a fresh copy, once.
 if (!document.getElementById('nav') && !sessionStorage.getItem('fresh')) { sessionStorage.setItem('fresh', 1); location.reload(); }
 import { LINES, ALL, OPENINGS } from './lines.js';
-import { analyse, savedPlayer, prefs } from './player.js';
+import { analyse, savedPlayer, prefs, gamesText } from './player.js';
 import { mountSetup, playerBar, wantsChange } from './setup.js';
 
 const $ = id => document.getElementById(id);
@@ -71,7 +71,7 @@ async function connect() {
         for (const k in prog) if ((prog[k].at || 0) > (seen[k] ?? -1)) push(k);
         saved('Progress is saved to your account, so it follows you to other devices.');
       }
-      keepLocal(); library(); reviewButton();
+      keepLocal(); library(); recommend(); reviewButton();
     }, () => { clearTimeout(slow); saved('Your account storage is unavailable. Progress is saved in this browser.'); });
   } catch { clearTimeout(slow); saved('Progress is saved in this browser.'); }
 }
@@ -85,13 +85,44 @@ function usePlayer(p) {
   const f = prefs();
   plan = p ? analyse(p, f) : null;
   if (plan && !plan.set.length) plan = null;
-  setupBand(); library(); reviewButton();
+  setupBand(); recommend(); library(); reviewButton();
+}
+// After a new period, time control or player: say what was rebuilt and which picks changed.
+const pickOf = p => p.op || (p.added && p.alt) || null;
+function rebuild(p) {
+  const old = plan && Object.fromEntries(plan.plan.map(x => [x.slot, x]));
+  usePlayer(p);
+  if (!plan) return;
+  const name = id => id ? OPENINGS.find(o => o.id === id).name : 'no lines yet', diff = [];
+  if (old) for (const x of plan.plan) {
+    const o = old[x.slot], a = o && pickOf(o), b = pickOf(x), where = x.title.replace(/^White, a/, 'As White a').replace(/^Black, a/, 'As Black a').replace(/^White, first/, 'White, first');
+    if (!o) diff.push(`${where}: ${name(b)}`);
+    else if (a !== b) diff.push(`${where}: ${name(b)}, was ${name(a)}`);
+    else if (o.verdict !== x.verdict) diff.push(`${where}: ${name(b)} is now “${VERDICT[x.verdict]}”, was “${VERDICT[o.verdict]}”`);
+  }
+  $('rebuilt').innerHTML = `<strong>Your trainer was rebuilt from ${plan.games.length.toLocaleString()} ${esc(gamesText(prefs()))}.</strong> ${!old ? '' : diff.length ? `Changed: ${diff.map(esc).join('. ')}.` : 'The picks stayed the same.'} Your progress is untouched.`;
+  // show the new first pick, unless a practice run is under way
+  if (!(S.mode === 'practice' && !S.done && S.ply) && !plan.set.includes(S.line.op.id)) open(firstOf(plan.ops[0]), 'learn');
+}
+// where to begin in an opening: a line that is due, then a new one, then the one you meet most
+const firstOf = id => {
+  const l = pool().filter(x => x.op.id === id);
+  return (l.find(isDue) || l.find(x => !prog[x.id]) || l[0]).id;
+};
+function recommend() {
+  $('recs').hidden = !plan;
+  if (!plan) { $('rebuilt').textContent = ''; return; }
+  const rank = ['replace', 'repair', 'start', 'keep', 'none'], tag = { ...VERDICT, replace: 'New to learn', none: 'Added by you' };
+  $('cards').innerHTML = plan.plan.filter(pickOf).sort((x, y) => rank.indexOf(x.verdict) - rank.indexOf(y.verdict)).map(p => {
+    const id = pickOf(p), l = pool().filter(x => x.op.id === id), done = l.filter(x => prog[x.id]?.box).length;
+    return `<button data-op="${id}"><span class="tag ${p.verdict}">${tag[p.verdict]}</span><strong>${esc(OPENINGS.find(o => o.id === id).name)}</strong><span>${esc(p.title)}</span><span>${esc(p.short)}</span><span>${done} of ${l.length} lines learned</span></button>`;
+  }).join('');
 }
 function setupBand() {
   const el = $('setup');
   if (window.claude) { $('nav').remove(); return el.remove(); }        // game sites can't be reached from inside Claude
-  if (!player || changing) return mountSetup(el, p => { changing = false; usePlayer(p); const n = pool()[0]; if (n) open(n.id, 'learn'); }, player);
-  playerBar(el, player, plan?.games.length ?? 0, { page: ['player.html', 'See player data'], change: usePlayer });
+  if (!player || changing) return mountSetup(el, p => { const same = p === player; changing = false; if (same) return usePlayer(p); plan = null; rebuild(p); const n = pool()[0]; if (n) open(n.id, 'learn'); }, player);
+  playerBar(el, player, plan?.games.length ?? 0, { page: ['player.html', 'See player data'], change: rebuild, lead: 'Build my trainer from' });
 }
 
 /* ---------- state ---------- */
@@ -125,7 +156,7 @@ function finish() {
   S.done = true; S.blind = false;
   record(S.line, S.missed);
   if (S.queue && S.missed.length) S.queue.push(S.line.id);
-  draw(); library(); reviewButton();
+  draw(); library(); recommend(); reviewButton();
 }
 function miss() { if (!S.missed.includes(S.ply)) S.missed.push(S.ply); }
 
@@ -162,7 +193,8 @@ function hint() {
   draw();
 }
 function startReview() {
-  let q = ALL.filter(isDue).sort((a, b) => prog[a.id].due < prog[b.id].due ? -1 : 1).map(l => l.id);
+  const own = l => plan?.set.includes(l.op.id) ? 0 : 1;      // lines from the current set come first
+  let q = ALL.filter(isDue).sort((a, b) => own(a) - own(b) || (prog[a.id].due < prog[b.id].due ? -1 : prog[a.id].due > prog[b.id].due ? 1 : 0)).map(l => l.id);
   if (!q.length) { const n = pool().find(l => !prog[l.id]); if (n) return open(n.id, 'learn', { scroll: 1 }); q = pool().filter(l => prog[l.id]).sort((a, b) => prog[a.id].due < prog[b.id].due ? -1 : 1).slice(0, 5).map(l => l.id); }
   const id = q.shift(); open(id, 'practice', { queue: q, scroll: 1 });
 }
@@ -325,9 +357,10 @@ $('acts').onclick = e => {
   if (a === 'another') { const P = pool(), i = P.indexOf(S.line), n = [...P.slice(i + 1), ...P.slice(0, Math.max(i, 0))].find(l => !prog[l.id]) || P[(i + 1) % P.length]; open(n.id, prog[n.id] ? 'practice' : 'learn'); }
 };
 $('filter').onclick = e => { if ('f' in e.target.dataset) { S.filter = e.target.dataset.f; library(); } };
+$('cards').onclick = e => { const id = e.target.closest('[data-op]')?.dataset.op; if (id) { const l = firstOf(id); open(l, isDue(LINES[l]) ? 'practice' : 'learn'); $('stage').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); } };
 $('lib').addEventListener('click', e => {
   const d = e.target.dataset;
-  if (d.add) { const x = prefs().extra; prefs({ extra: x.includes(d.add) ? x.filter(i => i !== d.add) : [...x, d.add] }); return usePlayer(player); }
+  if (d.add) { const x = prefs().extra; prefs({ extra: x.includes(d.add) ? x.filter(i => i !== d.add) : [...x, d.add] }); return rebuild(player); }
   if ('all' in d) { showAll = !showAll; return library(); }
   if (d.learn) open(d.learn, 'learn', { ply: +d.at || 0, scroll: 1 });
   if (d.prac) open(d.prac, 'practice', { scroll: 1 });

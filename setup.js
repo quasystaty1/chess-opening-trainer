@@ -65,14 +65,14 @@ export function mountSetup(el, done, current) {
     }
   };
 }
-export function playerBar(el, p, n, { page, change }) {
+export function playerBar(el, p, n, { page, change, lead }) {
   menu(p);
   el.className = 'bar';
   const f = prefs(), day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   const short = p.stopped && since(f.period) < p.from ? ` Games before ${day(p.from)} weren’t read${p.site === 'lichess' ? ', because lichess is read 3,000 games at a time' : ''}.` : '';
   el.innerHTML = `<div class="in"><div class="row top"><p><strong>${esc(p.name)}</strong> on ${SITES[p.site]}. ${n.toLocaleString()} ${gamesText(f)}.${short}${n < 30 ? ' That is very few, so the picks are mostly standard ones. Try a longer period or more time controls.' : ''}</p>
     <a class="btn" href="${page[0]}">${page[1]}</a><button id="again">Read latest games</button></div>
-    <div class="row">${picks(f)}</div>${progress('')}</div>`;
+    <div class="row"><strong class="lead">${lead}</strong>${picks(f)}</div>${progress('')}</div>`;
   const $ = id => el.querySelector('#' + id);
   const lock = on => { for (const x of ['period', 'times', 'again']) $(x).disabled = on; };
   const read = async opt => {
@@ -83,7 +83,7 @@ export function playerBar(el, p, n, { page, change }) {
   const pick = async (e, last) => {
     const g = readPicks(el, last), id = e.target.id;
     if (needsMore(p, g)) await read({ from: since(g.period), have: p });
-    else { $('state').textContent = 'Working it out.'; await new Promise(r => setTimeout(r, 30)); change(p); }
+    else { $('state').textContent = 'Rebuilding.'; await new Promise(r => setTimeout(r, 30)); change(p); }
     document.getElementById(id)?.focus();
   };
   $('period').onchange = e => pick(e);

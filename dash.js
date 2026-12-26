@@ -18,7 +18,7 @@ function show(p) {
   $('who').textContent = p ? `${p.name}’s chess data` : 'Player data';
   if (!p || changing) return mountSetup($('setup'), q => { changing = false; show(q); }, p);
   const f = prefs(), a = analyse(p, f), period = inPeriod(p, f);
-  playerBar($('setup'), p, a.games.length, { page: ['index.html', 'See the set'], change: show });
+  playerBar($('setup'), p, a.games.length, { page: ['index.html', 'Open your trainer'], change: show, lead: 'Show results for' });
   const vs = s => s.n ? `${sign(s.diff)} against ${pct(s.exp)} expected` : 'No games';
   $('tiles').innerHTML = [['Games', a.games.length.toLocaleString(), timeText(f)], ['Score', a.all.n ? pct(a.all.score) : '–', vs(a.all)], ['As White', a.white.n ? pct(a.white.score) : '–', vs(a.white)], ['As Black', a.black.n ? pct(a.black.score) : '–', vs(a.black)]]
     .map(([t, b, s]) => `<div><span>${t}</span><b>${b}</b><span>${esc(s)}</span></div>`).join('');

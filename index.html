@@ -6,12 +6,15 @@
 <meta name="claude:search" content="A chess opening trainer with a playable board. Enter a chess.com or lichess username to get a set chosen from that player’s public games. Step through opening lines for White and Black with the idea behind each key move, then play them from memory and get feedback. Missed lines come back for review. Similar to a chess repertoire or flashcard drill app.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=9bf1c8aa">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=9bf1c8aa","./chess.js":"./chess.js?v=9bf1c8aa","./dash.js":"./dash.js?v=9bf1c8aa","./engine.js":"./engine.js?v=9bf1c8aa","./insights.js":"./insights.js?v=9bf1c8aa","./lines.js":"./lines.js?v=9bf1c8aa","./openings.js":"./openings.js?v=9bf1c8aa","./player.js":"./player.js?v=9bf1c8aa","./setup.js":"./setup.js?v=9bf1c8aa"}}</script>
+<link rel="stylesheet" href="style.css?v=bb9a210f">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=bb9a210f","./chess.js":"./chess.js?v=bb9a210f","./dash.js":"./dash.js?v=bb9a210f","./engine.js":"./engine.js?v=bb9a210f","./insights.js":"./insights.js?v=bb9a210f","./lines.js":"./lines.js?v=bb9a210f","./openings.js":"./openings.js?v=bb9a210f","./player.js":"./player.js?v=bb9a210f","./setup.js":"./setup.js?v=bb9a210f"}}</script>
 </head>
 <body>
 <nav id="nav" aria-label="Main"><a href="index.html" aria-current="page">Trainer</a><a href="player.html">Player data</a><a id="change" href="?change=1">Choose player</a></nav>
 <section id="setup" aria-label="Your games"><div class="in"><p id="wait">Loading the username box. If it doesn’t appear in a few seconds, <a href="?change=1">reload the page</a>.</p></div></section>
+<section id="recs" aria-labelledby="recsh" hidden>
+  <div class="in"><p id="rebuilt" role="status"></p><h2 id="recsh">Recommended for you</h2><div id="cards"></div></div>
+</section>
 <main>
   <section id="stage" aria-label="Board">
     <header>
@@ -52,12 +55,22 @@
       </div>
     </div>
     <p id="source"></p>
+    <details id="how"><summary>How the trainer decides</summary>
+      <ol>
+        <li><strong>It reads your games.</strong> Only the period and time controls picked at the top count. Change either one and the trainer is rebuilt.</li>
+        <li><strong>It names each opening and scores it.</strong> Your results are compared with what the two ratings predict, so strong opponents don’t count against you. Small samples count for less.</li>
+        <li><strong>It picks what to study.</strong> Level or better is Keep. A little below is Repair. Well below is Replace, with another opening suggested. With under 10 games you get a standard opening to start with.</li>
+        <li><strong>It puts lines in order.</strong> New openings come first, then repairs, then keeps. In openings you already play, the lines you meet or leave most often come first.</li>
+        <li><strong>It brings lines back.</strong> A clean run returns after 1, 3, 7, 16, 35 and then 90 days. A missed move brings the line back the same day. Reviews start with lines from your current set, then any others that are due.</li>
+      </ol>
+      <p>Rebuilding never touches your progress. Lines you have learned keep their review dates.</p>
+    </details>
     <div id="ops"></div>
     <div id="leaks"></div>
     <div id="weak"></div>
     <p id="saved"></p>
   </div>
 </section>
-<script type="module" src="app.js?v=9bf1c8aa"></script>
+<script type="module" src="app.js?v=bb9a210f"></script>
 </body>
 </html>
