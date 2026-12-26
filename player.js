@@ -3,7 +3,7 @@
 import { Chess } from './chess.js';
 import { ALL, OPENINGS } from './lines.js';
 
-const PLIES = 20;            // how much of each game is kept
+const PLIES = 24;            // how much of each game is kept
 const KEEP = 12000;          // most games kept in the browser
 const LICHESS_MAX = 3000;    // lichess sends about 30 games a second, so this is the most we ask for
 export const SITES = { chesscom: 'Chess.com', lichess: 'Lichess' };
@@ -27,7 +27,15 @@ export const needsMore = (p, f) => !p.full && !p.stopped && since(f.period) < p.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export class PlayerError extends Error {}
 
-/* ---------- reading games. A kept game: t time, w played white, r result, a own rating, b opponent rating, c class, s base seconds, m moves ---------- */
+/* ---------- reading games. A kept game: t time, w played white, r result, a own rating, b opponent rating, c class, s base seconds, m moves,
+   i game id, n number of half-moves, d seconds the game took, e how it ended (m mate, r resigned, t time, x other),
+   k clock as a share of the starting time: [own at move 20, opponent at move 20, own lowest], or 0 ---------- */
+export const gameUrl = (site, g) => site === 'lichess' ? `https://lichess.org/${g.i}` : `https://www.chess.com/game/live/${g.i}`;
+function clocks(own, opp, base) {
+  if (!base || own.length < 10) return 0;
+  const f = x => x === undefined ? null : Math.round(x / base * 100) / 100;
+  return [f(own[19]), f(opp[19]), f(Math.min(...own))];
+}
 async function get(url, opt) {
   for (let i = 0; ; i++) {
     let res = null;
@@ -40,7 +48,7 @@ async function get(url, opt) {
 }
 export function pgnMoves(pgn) {
   return pgn.slice(pgn.lastIndexOf(']\n') + 1).replace(/\{[^}]*\}/g, ' ').replace(/\d+\.(\.\.)?/g, ' ')
-    .trim().split(/\s+/).filter(x => !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(x)).slice(0, PLIES).map(x => x.replace(/[?!]+$/, ''));
+    .trim().split(/\s+/).filter(x => !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(x)).map(x => x.replace(/[?!]+$/, ''));
 }
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 export function fromChesscom(g, user) {
@@ -48,15 +56,18 @@ export function fromChesscom(g, user) {
   const w = g.white.username.toLowerCase() === user, me = w ? g.white : g.black, op = w ? g.black : g.white;
   const m = pgnMoves(g.pgn);
   if (m.length < 4) return null;
-  return { t: g.end_time * 1000, w: +w, r: me.result === 'win' ? 1 : DRAWS.has(me.result) ? .5 : 0, a: me.rating, b: op.rating, c: g.time_class, s: parseInt(g.time_control) || 0, m: m.join(' ') };
+  const clk = [...g.pgn.matchAll(/%clk (\d+):(\d+):([\d.]+)/g)].map(c => c[1] * 3600 + c[2] * 60 + +c[3]);
+  const s = parseInt(g.time_control) || 0, end = me.result === 'win' ? op.result : me.result;
+  const at = k => g.pgn.match(new RegExp(`\\[${k} "([^"]+)`))?.[1] || '', from = Date.parse(`${at('UTCDate').replaceAll('.', '-')}T${at('UTCTime')}Z`);
+  return { i: g.url.split('/').pop(), n: m.length, d: from ? Math.max(0, Math.round(g.end_time - from / 1000)) : 0, e: { checkmated: 'm', resigned: 'r', timeout: 't' }[end] || 'x', k: clocks(clk.filter((_, i) => i % 2 === +!w), clk.filter((_, i) => i % 2 === +w), s), t: g.end_time * 1000, w: +w, r: me.result === 'win' ? 1 : DRAWS.has(me.result) ? .5 : 0, a: me.rating, b: op.rating, c: g.time_class, s, m: m.slice(0, PLIES).join(' ') };
 }
 export function fromLichess(g, user) {
   if (g.variant !== 'standard' || !g.moves || !g.players?.white?.user || !g.players?.black?.user) return null;
   const w = g.players.white.user.id === user, me = w ? g.players.white : g.players.black, op = w ? g.players.black : g.players.white;
-  const m = g.moves.split(' ').slice(0, PLIES);
+  const m = g.moves.split(' '), clk = (g.clocks || []).map(x => x / 100);
   if (m.length < 4 || !me.rating || !op.rating) return null;
   const c = { ultraBullet: 'bullet', bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'rapid' }[g.speed];
-  return c ? { t: g.createdAt, w: +w, r: !g.winner ? .5 : (g.winner === 'white') === w ? 1 : 0, a: me.rating, b: op.rating, c, s: g.clock?.initial || 0, m: m.join(' ') } : null;
+  return c ? { i: g.id, n: m.length, d: Math.max(0, Math.round((g.lastMoveAt - g.createdAt) / 1000)), e: { mate: 'm', resign: 'r', outoftime: 't' }[g.status] || 'x', k: clocks(clk.filter((_, i) => i % 2 === +!w), clk.filter((_, i) => i % 2 === +w), g.clock?.initial), t: g.lastMoveAt || g.createdAt, w: +w, r: !g.winner ? .5 : (g.winner === 'white') === w ? 1 : 0, a: me.rating, b: op.rating, c, s: g.clock?.initial || 0, m: m.slice(0, PLIES).join(' ') } : null;
 }
 // Reads games back to `from`. With `have`, reads only what is older than the games already there.
 // Stopping early keeps what has been read so far.
@@ -64,7 +75,7 @@ export async function loadPlayer(site, name, { from = since(12), have = null, te
   const user = name.trim().toLowerCase();
   if (!/^[a-z0-9_-]{2,30}$/.test(user)) throw new PlayerError('name');
   const games = have ? [...have.games] : [], end = have ? have.from : Infinity;
-  const p = { v: 2, site, user, name: have?.name || name.trim(), at: have?.at || Date.now(), from, full: from === 0, stopped: false };
+  const p = { v: have?.v || 3, site, user, name: have?.name || name.trim(), at: have?.at || Date.now(), from, full: from === 0, stopped: false };
   let reached = have ? have.from : Date.now();
   try {
     if (site === 'chesscom') {
@@ -79,7 +90,7 @@ export async function loadPlayer(site, name, { from = since(12), have = null, te
         reached = Math.min(reached, Math.max(from, Date.UTC(y, m - 1, 1)));
       }
     } else {
-      const res = await get(`https://lichess.org/api/games/user/${user}?since=${Math.max(from, 1356998400000)}${have ? `&until=${end - 1}` : ''}&max=${LICHESS_MAX}&perfType=ultraBullet,bullet,blitz,rapid,classical`, { headers: { Accept: 'application/x-ndjson' }, signal });
+      const res = await get(`https://lichess.org/api/games/user/${user}?since=${Math.max(from, 1356998400000)}${have ? `&until=${end - 1}` : ''}&max=${LICHESS_MAX}&clocks=true&perfType=ultraBullet,bullet,blitz,rapid,classical`, { headers: { Accept: 'application/x-ndjson' }, signal });
       const read = res.body.getReader(), dec = new TextDecoder();
       let buf = '', seen = 0;
       for (;;) {
@@ -103,7 +114,7 @@ export async function loadPlayer(site, name, { from = since(12), have = null, te
 
 /* ---------- keeping the player in this browser ---------- */
 const KEY = 'opening-trainer-player';
-export function savedPlayer() { try { const p = JSON.parse(localStorage.getItem(KEY)); if (p?.v === 1) return { ...p, v: 2, from: since(12), full: false, stopped: false }; return p?.v === 2 ? p : null; } catch { return null; } }
+export function savedPlayer() { try { const p = JSON.parse(localStorage.getItem(KEY)); if (p?.v === 1) return { ...p, v: 2, from: since(12), full: false, stopped: false }; return p?.v >= 2 ? p : null; } catch { return null; } }
 export function savePlayer(p) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); }
   catch { const games = p.games.slice(0, 4000); try { localStorage.setItem(KEY, JSON.stringify({ ...p, games, from: games.at(-1).t, full: false })); } catch {} }
@@ -173,9 +184,9 @@ export const expected = g => 1 / (1 + 10 ** ((g.b - g.a) / 400));
 
 /* ---------- positions, shared between games that start alike ---------- */
 const cut = fen => fen.split(' ').slice(0, 4).join(' ');
-const tree = { fen: new Chess().fen(), next: {} };
+export const tree = { fen: new Chess().fen(), next: {} };
 tree.key = cut(tree.fen);
-function walk(moves) {
+export function walk(moves) {
   const out = [tree];
   let n = tree;
   for (const san of moves) {

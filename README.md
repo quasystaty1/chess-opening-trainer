@@ -10,11 +10,11 @@ It has 23 opening groups for White and Black, each with its main idea, goals and
 
 ## A set from your own games
 
-Enter a chess.com or lichess username, pick a period and any mix of time controls, and the trainer marks each opening to keep, repair or replace. The player data page shows rating over time, results by opening against what the ratings predict, and where the games leave the trainer's lines.
+Enter a chess.com or lichess username, pick a period and any mix of time controls, and the trainer marks each opening to keep, repair or replace. The player data page shows rating over time, results by opening against what the ratings predict, and where the games leave the trainer's lines. It also shows what to work on first, quick losses that start the same way, and patterns in game length, clock use and sessions. On request, Stockfish checks the early moves a player repeats.
 
 - The visitor's browser reads the games straight from the two sites' public APIs. There is no server, no account and no AI, and the games are kept only in that browser.
 - Lichess sends about 30 games a second, so it is read up to 3,000 games at a time. Chess.com is read a month at a time, up to about 12,000 games.
-- A line marked as left early isn't always a mistake. The site doesn't run a chess engine.
+- A line marked as left early isn't always a mistake. The engine check tells the two apart.
 - Small samples are pulled towards "no difference" before anything is marked, and thin ones say so.
 
 ## Run it
@@ -37,9 +37,10 @@ Edit `openings.js`. Which openings are suggested for whom is decided in `player.
 
     { id: 'my-line', name: 'My line', moves: 'e4 e5 Nf3 {Attacks e5.} Nc6' }
 
-Keep a line's `id` when you edit it, because progress is stored by id. Run `npm run check` to confirm that every move is legal.
+Keep a line's `id` when you edit it, because progress is stored by id. Then run `npm run stamp`, which versions the file links so visitors get the change straight away, and `npm run check`, which confirms that every move is legal.
 
 ## Credits
 
+- Engine: [Stockfish.js 18](https://github.com/nmrugg/stockfish.js), lite single-threaded build, (c) Chess.com, LLC, GPLv3. The licence is in `engine/Copying.txt`.
 - Move rules: [chess.js](https://github.com/jhlywa/chess.js) by Jeff Hlywa, BSD-2-Clause. The full text is in `licenses/chess.js.txt`.
 - Pieces: the cburnett set by Colin M.L. Burnett, GPLv2 or later, taken from [Lichess](https://github.com/lichess-org/lila).

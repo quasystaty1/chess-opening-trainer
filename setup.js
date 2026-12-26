@@ -30,13 +30,24 @@ async function reading(el, run) {
 }
 const progress = text => `<p id="state" role="status">${text}</p><progress id="bar" max="1" value="0" aria-label="Games read" hidden></progress><button type="button" id="stop" hidden>Stop and use these</button>`;
 
-export function mountSetup(el, done) {
+// The menu link reads "?change=1". It shows the form again, and the current player stays until a new one is read.
+export function wantsChange() {
+  const u = new URL(location.href);
+  if (!u.searchParams.has('change')) return false;
+  u.searchParams.delete('change'); history.replaceState(null, '', u);
+  return true;
+}
+const menu = p => { document.getElementById('change').textContent = p ? 'Change player' : 'Choose player'; };
+
+export function mountSetup(el, done, current) {
+  menu(current);
   el.className = 'form';
   el.innerHTML = `<div class="in"><div><h2>Build a set from your own games</h2><p>Enter a username. The trainer reads your public games and picks openings to keep, repair or replace.</p></div>
     <form id="find"><fieldset id="site"><legend>Site</legend>${Object.entries(SITES).map(([k, v], i) => `<label><input type="radio" name="site" id="site-${k}" value="${k}"${i ? '' : ' checked'}>${v}</label>`).join('')}</fieldset>
     <label for="user">Username</label><div class="row"><input id="user" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" required><button id="go">Read games</button></div>
-    <div class="row">${picks(prefs())}</div>${progress('Games are read by your browser and stay in it.')}</form></div>`;
+    <div class="row">${picks(prefs())}</div>${progress('Games are read by your browser and stay in it.')}${current ? `<button type="button" id="keep">Keep ${esc(current.name)}</button>` : ''}</form></div>`;
   const $ = id => el.querySelector('#' + id);
+  if (current) $('keep').onclick = () => done(current);
   $('period').onchange = () => readPicks(el);
   $('times').onchange = e => readPicks(el, e.target);
   $('find').onsubmit = async e => {
@@ -55,14 +66,15 @@ export function mountSetup(el, done) {
   };
 }
 export function playerBar(el, p, n, { page, change }) {
+  menu(p);
   el.className = 'bar';
   const f = prefs(), day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   const short = p.stopped && since(f.period) < p.from ? ` Games before ${day(p.from)} weren’t read${p.site === 'lichess' ? ', because lichess is read 3,000 games at a time' : ''}.` : '';
   el.innerHTML = `<div class="in"><div class="row top"><p><strong>${esc(p.name)}</strong> on ${SITES[p.site]}. ${n.toLocaleString()} ${gamesText(f)}.${short}${n < 30 ? ' That is very few, so the picks are mostly standard ones. Try a longer period or more time controls.' : ''}</p>
-    <a class="btn" href="${page[0]}">${page[1]}</a><button id="again">Read latest games</button><button id="other">Change player</button></div>
+    <a class="btn" href="${page[0]}">${page[1]}</a><button id="again">Read latest games</button></div>
     <div class="row">${picks(f)}</div>${progress('')}</div>`;
   const $ = id => el.querySelector('#' + id);
-  const lock = on => { for (const x of ['period', 'times', 'again', 'other']) $(x).disabled = on; };
+  const lock = on => { for (const x of ['period', 'times', 'again']) $(x).disabled = on; };
   const read = async opt => {
     lock(true); $('state').textContent = `Reading games from ${SITES[p.site]}.`;
     try { const q = await reading(el, o => loadPlayer(p.site, p.name, { ...opt, ...o })); savePlayer(q); change(q); }
@@ -77,5 +89,4 @@ export function playerBar(el, p, n, { page, change }) {
   $('period').onchange = e => pick(e);
   $('times').onchange = e => pick(e, e.target);
   $('again').onclick = () => read({ from: Math.min(since(prefs().period), p.full ? 0 : p.from) });
-  $('other').onclick = () => { forgetPlayer(); change(null); document.querySelector('#user')?.focus(); };
 }

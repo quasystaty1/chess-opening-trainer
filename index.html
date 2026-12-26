@@ -6,10 +6,12 @@
 <meta name="claude:search" content="A chess opening trainer with a playable board. Enter a chess.com or lichess username to get a set chosen from that player’s public games. Step through opening lines for White and Black with the idea behind each key move, then play them from memory and get feedback. Missed lines come back for review. Similar to a chess repertoire or flashcard drill app.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=9bf1c8aa">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=9bf1c8aa","./chess.js":"./chess.js?v=9bf1c8aa","./dash.js":"./dash.js?v=9bf1c8aa","./engine.js":"./engine.js?v=9bf1c8aa","./insights.js":"./insights.js?v=9bf1c8aa","./lines.js":"./lines.js?v=9bf1c8aa","./openings.js":"./openings.js?v=9bf1c8aa","./player.js":"./player.js?v=9bf1c8aa","./setup.js":"./setup.js?v=9bf1c8aa"}}</script>
 </head>
 <body>
-<section id="setup" aria-label="Your games"></section>
+<nav id="nav" aria-label="Main"><a href="index.html" aria-current="page">Trainer</a><a href="player.html">Player data</a><a id="change" href="?change=1">Choose player</a></nav>
+<section id="setup" aria-label="Your games"><div class="in"><p id="wait">Loading the username box. If it doesn’t appear in a few seconds, <a href="?change=1">reload the page</a>.</p></div></section>
 <main>
   <section id="stage" aria-label="Board">
     <header>
@@ -56,6 +58,6 @@
     <p id="saved"></p>
   </div>
 </section>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=9bf1c8aa"></script>
 </body>
 </html>

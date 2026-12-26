@@ -1,7 +1,9 @@
 import { Chess } from './chess.js';
+// A cached page from before this script needs a fresh copy, once.
+if (!document.getElementById('nav') && !sessionStorage.getItem('fresh')) { sessionStorage.setItem('fresh', 1); location.reload(); }
 import { LINES, ALL, OPENINGS } from './lines.js';
 import { analyse, savedPlayer, prefs } from './player.js';
-import { mountSetup, playerBar } from './setup.js';
+import { mountSetup, playerBar, wantsChange } from './setup.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -75,7 +77,7 @@ async function connect() {
 }
 
 /* ---------- the visitor's own set, when they have looked up a player ---------- */
-let player = null, plan = null, showAll = false;
+let player = null, plan = null, showAll = false, changing = wantsChange();
 const VERDICT = { keep: 'Keep', repair: 'Repair', replace: 'Replace', start: 'Start here', none: 'No lines yet' };
 const pool = () => plan ? plan.ops.flatMap(o => plan.order.filter(id => LINES[id].op.id === o)).map(id => LINES[id]) : ALL;
 function usePlayer(p) {
@@ -87,8 +89,8 @@ function usePlayer(p) {
 }
 function setupBand() {
   const el = $('setup');
-  if (window.claude) return el.remove();        // game sites can't be reached from inside Claude
-  if (!player) return mountSetup(el, p => { usePlayer(p); const n = pool()[0]; if (n) open(n.id, 'learn'); });
+  if (window.claude) { $('nav').remove(); return el.remove(); }        // game sites can't be reached from inside Claude
+  if (!player || changing) return mountSetup(el, p => { changing = false; usePlayer(p); const n = pool()[0]; if (n) open(n.id, 'learn'); }, player);
   playerBar(el, player, plan?.games.length ?? 0, { page: ['player.html', 'See player data'], change: usePlayer });
 }
 

@@ -6,13 +6,16 @@
 <meta name="description" content="Openings, ratings and early habits from a player's public chess.com or lichess games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="player.css">
+<link rel="stylesheet" href="style.css?v=9bf1c8aa">
+<link rel="stylesheet" href="player.css?v=9bf1c8aa">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=9bf1c8aa","./chess.js":"./chess.js?v=9bf1c8aa","./dash.js":"./dash.js?v=9bf1c8aa","./engine.js":"./engine.js?v=9bf1c8aa","./insights.js":"./insights.js?v=9bf1c8aa","./lines.js":"./lines.js?v=9bf1c8aa","./openings.js":"./openings.js?v=9bf1c8aa","./player.js":"./player.js?v=9bf1c8aa","./setup.js":"./setup.js?v=9bf1c8aa"}}</script>
 </head>
 <body>
-<header id="top"><div class="in"><h1 id="who">Player data</h1><a class="btn sun" href="index.html">Open the trainer</a></div></header>
-<section id="setup" aria-label="Player"></section>
+<nav id="nav" aria-label="Main"><a href="index.html">Trainer</a><a href="player.html" aria-current="page">Player data</a><a id="change" href="?change=1">Choose player</a></nav>
+<header id="top"><div class="in"><h1 id="who">Player data</h1></div></header>
+<section id="setup" aria-label="Player"><div class="in"><p id="wait">Loading the username box. If it doesn’t appear in a few seconds, <a href="?change=1">reload the page</a>.</p></div></section>
 <div id="data" class="in" hidden>
+  <section id="todo" aria-labelledby="todoh"><h2 id="todoh">Work on these first</h2><div id="tasks"></div></section>
   <section id="tiles" aria-label="Summary"></section>
   <section id="rate">
     <h2>Rating over time</h2>
@@ -23,8 +26,12 @@
   </section>
   <section><h2>By time control</h2><p>Every time control in the chosen period, whichever ones are picked above.</p><div id="classes"></div></section>
   <section><h2>Results by opening</h2><p id="expl"></p><div id="opens"></div></section>
-  <section><h2>Where the games leave the lines</h2><p id="leakp"></p><div id="spots"></div></section>
+  <section><h2>Where the games leave the lines</h2><p id="leakp"></p><div id="spots" class="boards"></div></section>
+  <section id="errors"><h2>Early mistakes you repeat</h2><p>A chess engine can check the early moves that come up in at least four games. It runs in your browser and needs a 7 MB download.</p>
+    <div class="row"><button id="check" class="sun">Check with the engine</button><button id="halt" hidden>Stop here</button><span id="cstate" role="status"></span></div><progress id="cbar" max="1" value="0" aria-label="Positions checked" hidden></progress><div id="found" class="boards"></div></section>
+  <section id="traps"><h2>Quick losses that start the same way</h2><p id="trapp"></p><div id="traplist" class="boards"></div></section>
+  <section id="more"><h2>What else goes with winning and losing</h2><p>The bars show points above or below what the ratings predict. These are patterns, not proof of a cause. Paler bars are too small or too close to the usual level to count on.</p><div id="pairs"></div></section>
 </div>
-<script type="module" src="dash.js"></script>
+<script type="module" src="dash.js?v=9bf1c8aa"></script>
 </body>
 </html>

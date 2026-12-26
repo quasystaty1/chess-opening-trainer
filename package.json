@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node tools/check-lines.mjs",
+    "check": "node tools/check-lines.mjs && node tools/stamp.mjs --check",
+    "stamp": "node tools/stamp.mjs",
     "start": "python3 -m http.server 8000"
   }
 }

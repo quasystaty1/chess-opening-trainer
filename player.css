@@ -36,3 +36,13 @@ table{border-collapse:collapse;width:100%;max-width:560px}th,td{text-align:right
 .mini img{position:absolute;width:12.5%;height:12.5%}.mini svg{position:absolute;inset:0}
 @media(min-width:860px){#opens{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 #data h4{font:600 17px "Familjen Grotesk",sans-serif;margin:18px 0 0;color:var(--soft)}#data .s{color:var(--soft);font-size:15px;margin:8px 0 0}
+#data section[hidden]{display:none}
+#data #todo{background:var(--plum);color:#fff;padding:clamp(20px,3vw,36px) 0;box-shadow:0 0 0 100vmax var(--plum);clip-path:inset(0 -100vmax);margin-top:calc(-1*clamp(24px,4vw,48px))}
+#tasks{display:grid;gap:20px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+#tasks article{display:grid;gap:10px;align-content:start;justify-items:start}#tasks h3{font-size:24px;line-height:1.15}
+#tasks .btn{background:var(--sun);border-color:var(--sun);color:#24121f}
+.boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:32px 28px}.boards:empty{display:none}
+#data .v{font-weight:600;color:var(--good)}#data .badv{color:var(--bad)}
+#pairs{display:grid;gap:32px 48px}#data progress{width:100%;accent-color:var(--sun)}
+#data a:not(.btn){color:inherit;text-underline-offset:3px}
+@media(min-width:860px){#pairs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
