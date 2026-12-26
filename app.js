@@ -1,27 +1,12 @@
 import { Chess } from './chess.js';
-import { SOURCE, OPENINGS } from './openings.js';
+import { LINES, ALL, OPENINGS } from './lines.js';
+import { analyse, savedPlayer, prefs } from './player.js';
+import { mountSetup, playerBar } from './setup.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-
-/* ---------- openings: "e4 {why} e5 Nf3" becomes a list of checked moves ---------- */
-const LINES = {};
-for (const op of OPENINGS) for (const l of op.lines) {
-  const g = new Chess();
-  l.op = op;
-  l.plies = [];
-  l.fens = [g.fen()];
-  for (const t of l.moves.match(/\{[^}]*\}|\S+/g)) {
-    if (t[0] === '{') { l.plies.at(-1).note = t.slice(1, -1); continue; }
-    const m = g.move(t);
-    l.plies.push({ san: m.san, from: m.from, to: m.to, color: m.color });
-    l.fens.push(g.fen());
-  }
-  LINES[l.id] = l;
-}
-const ALL = Object.values(LINES);
 
 /* ---------- saved progress, one record per line ---------- */
 const STEPS = [0, 1, 3, 7, 16, 35, 90]; // days until a line comes back, by box
@@ -89,6 +74,24 @@ async function connect() {
   } catch { clearTimeout(slow); saved('Progress is saved in this browser.'); }
 }
 
+/* ---------- the visitor's own set, when they have looked up a player ---------- */
+let player = null, plan = null, showAll = false;
+const VERDICT = { keep: 'Keep', repair: 'Repair', replace: 'Replace', start: 'Start here', none: 'No lines yet' };
+const pool = () => plan ? plan.ops.flatMap(o => plan.order.filter(id => LINES[id].op.id === o)).map(id => LINES[id]) : ALL;
+function usePlayer(p) {
+  player = p;
+  const f = prefs();
+  plan = p ? analyse(p, f) : null;
+  if (plan && !plan.set.length) plan = null;
+  setupBand(); library(); reviewButton();
+}
+function setupBand() {
+  const el = $('setup');
+  if (window.claude) return el.remove();        // game sites can't be reached from inside Claude
+  if (!player) return mountSetup(el, p => { usePlayer(p); const n = pool()[0]; if (n) open(n.id, 'learn'); });
+  playerBar(el, player, plan?.games.length ?? 0, { page: ['player.html', 'See player data'], change: usePlayer });
+}
+
 /* ---------- state ---------- */
 const S = { line: ALL[0], mode: 'learn', ply: 0, flip: false, sel: null, tries: 0, missed: [], done: false, queue: null, blind: false, msg: '', hint: 0, bad: null, filter: '' };
 let timer = 0, dragging = null;
@@ -141,7 +144,7 @@ function tryMove(from, to) {
   if (S.mode === 'learn') {
     S.msg = `<span>${esc(m.san)} is legal, but this line continues ${esc(want.san)}.</span>`;
   } else if (other) {
-    S.msg = `<span>${esc(m.san)} is right in your ${esc(other.op.name)} (${esc(other.name)}). This drill wants the other move. No penalty.</span>`;
+    S.msg = `<span>${esc(m.san)} is a good move too, from the ${esc(other.op.name)} (${esc(other.name)}). This drill wants the other move. No penalty.</span>`;
   } else {
     S.tries++; miss();
     S.bad = [from, to];
@@ -158,7 +161,7 @@ function hint() {
 }
 function startReview() {
   let q = ALL.filter(isDue).sort((a, b) => prog[a.id].due < prog[b.id].due ? -1 : 1).map(l => l.id);
-  if (!q.length) { const n = ALL.find(l => !prog[l.id]); if (n) return open(n.id, 'learn', { scroll: 1 }); q = [...ALL].sort((a, b) => prog[a.id].due < prog[b.id].due ? -1 : 1).slice(0, 5).map(l => l.id); }
+  if (!q.length) { const n = pool().find(l => !prog[l.id]); if (n) return open(n.id, 'learn', { scroll: 1 }); q = pool().filter(l => prog[l.id]).sort((a, b) => prog[a.id].due < prog[b.id].due ? -1 : 1).slice(0, 5).map(l => l.id); }
   const id = q.shift(); open(id, 'practice', { queue: q, scroll: 1 });
 }
 
@@ -214,7 +217,7 @@ function coach() {
     if (myTurn()) { say = `<span><b>Your move.</b> ${S.ply < 2 ? `Play ${mine() === 'w' ? 'White' : 'Black'}’s moves from memory.` : ''}</span>` + say; acts = '<button data-a="hint">Show a hint</button>'; }
     acts += '<button data-a="again">Start over</button>';
   } else {
-    if (!S.ply && !prac) say += `<span>${esc(l.about || l.op.idea)}</span><span>Follow the arrow, or press ▶ to step through.</span>`;
+    if (!S.ply && !prac) say += `${l.about ? `<span>${esc(l.about)}</span>` : ''}<span>Follow the arrow, or press ▶ to step through.</span>`;
     else say += noteOf(S.ply - 1) || (say ? '' : `<span><b>${num(S.ply - 1)} ${esc(l.plies[S.ply - 1].san)}</b></span>`);
     acts = S.ply < n && !prac ? '<button class="sun" data-a="next">Next move</button>' : '<button class="sun" data-a="again">Now play it from memory</button>';
   }
@@ -223,22 +226,40 @@ function coach() {
   let h = '';
   for (let i = 0; i < upto; i += 2) h += `<li>${i / 2 + 1}.` + [i, i + 1].filter(k => k < upto).map(k => `<button data-ply="${k + 1}"${k + 1 === S.ply ? ' aria-current="true"' : ''}${S.missed.includes(k) ? ' class="miss"' : ''}${prac && !S.done ? ' disabled style="opacity:1"' : ''}>${esc(l.plies[k].san)}</button>`).join('') + '</li>';
   $('moves').innerHTML = h || '<li>Moves appear here as you play.</li>';
-  $('about').innerHTML = `<h3>What you’re aiming for</h3><ul>${l.op.plans.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`;
+  $('coach').classList.toggle('start', !S.ply && !prac);
+  $('about').innerHTML = `<h3>The idea of the ${esc(l.op.name)}</h3><p>${esc(l.op.idea)} ${esc(l.op.more)}</p><h3>Main goals</h3><ul>${l.op.plans.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`;
 }
+function lineRow(l) {
+  const r = prog[l.id], d = r && daysTo(r.due), n = plan?.reached[l.id];
+  const st = !r ? 'Not practised yet' : d <= 0 ? '<em class="due">Due for review now</em>' : `<em class="ok">Clean, back ${d === 1 ? 'tomorrow' : `in ${d} days`}</em>`;
+  return `<div class="ln"><div><strong>${esc(l.name)}</strong><span>${st}${n > 4 && !showAll ? `. You reach this in ${n} games` : ''}</span></div><div><button data-learn="${l.id}">Learn</button><button data-prac="${l.id}">Practice</button></div></div>`;
+}
+const opRow = (o, lines, top, text) => `<article class="op"><div>${top}<h3>${esc(o.name)}</h3>${text ? `<p>${text}</p>` : `<p class="side">${esc(o.why)}</p>`}<details${text ? '' : ' open'}><summary>Main idea and strategy</summary><p>${esc(o.idea)} ${esc(o.more)}</p></details></div><div>${lines.map(lineRow).join('')}</div></article>`;
 function library() {
-  $('source').textContent = SOURCE;
+  const mineOnly = plan && !showAll;
+  $('libtitle').textContent = mineOnly ? 'Your set' : 'All openings';
+  $('all').hidden = !plan; $('all').textContent = showAll ? 'Show your set' : 'Show all openings';
+  $('source').textContent = mineOnly ? `Chosen from ${player.name}’s own games. Openings to replace or repair come first, and in openings you already play, the lines you meet most are at the top.` : 'Sound lines for longer games, from 5-minute blitz up. Pick one opening for White, one against 1.e4 and one against 1.d4, and get to know those first.';
   for (const b of $('filter').children) b.setAttribute('aria-pressed', b.dataset.f === S.filter);
-  $('ops').innerHTML = OPENINGS.filter(o => !S.filter || o.side === S.filter).map(o => `<article class="op"><div><p class="side">${o.side === 'w' ? 'White' : 'Black'}</p><h3>${esc(o.name)}</h3><p>${esc(o.idea)}</p>${o.why ? `<p class="side">${esc(o.why)}</p>` : ''}</div><div>${o.lines.map(l => {
-    const r = prog[l.id], d = r && daysTo(r.due);
-    const st = !r ? 'Not practised yet' : d <= 0 ? '<span class="due">Due for review now</span>' : `<span class="ok">Clean, back ${d === 1 ? 'tomorrow' : `in ${d} days`}</span>`;
-    return `<div class="ln"><div><strong>${esc(l.name)}</strong><span>${st}</span></div><div><button data-learn="${l.id}">Learn</button><button data-prac="${l.id}">Practice</button></div></div>`;
-  }).join('')}</div></article>`).join('');
+  const side = o => !S.filter || o === S.filter;
+  if (mineOnly) {
+    const rank = ['replace', 'repair', 'start', 'keep', 'none'];
+    $('ops').innerHTML = plan.plan.filter(p => side(p.title.startsWith('White') ? 'w' : 'b')).sort((x, y) => rank.indexOf(x.verdict) - rank.indexOf(y.verdict)).map(p => {
+      const id = p.op || (p.added && p.alt), top = `<p class="side">${esc(p.title)}</p><p class="tag ${p.verdict}">${VERDICT[p.verdict]}</p>`;
+      const add = p.alt ? `<button data-add="${p.alt}">${p.added ? 'Remove these lines' : `Try the ${esc(OPENINGS.find(o => o.id === p.alt).name)} instead`}</button>` : '';
+      if (!id) return `<article class="op"><div>${top}<h3>${esc(p.main?.name || 'Other first moves')}</h3></div><div><p>${esc(p.text)}</p>${add}</div></article>`;
+      const ids = [id, ...(['italian', 'ruy', 'scotch'].includes(id) ? ['nf3other'] : [])];
+      return opRow(OPENINGS.find(o => o.id === id), plan.order.filter(x => ids.includes(LINES[x].op.id)).map(x => LINES[x]), top, esc(p.text)) + (add ? `<p>${add}</p>` : '');
+    }).join('');
+  } else $('ops').innerHTML = OPENINGS.filter(o => side(o.side)).map(o => opRow(o, o.lines, `<p class="side">${o.side === 'w' ? 'White' : 'Black'}</p>`)).join('');
+  const lk = mineOnly ? plan.leaks.filter(k => k.sure < .02).slice(0, 5) : [];
+  $('leaks').innerHTML = lk.length ? `<h3>Where your games leave these lines</h3><p>A different move isn’t always a mistake. These are the ones that come up often and score no better than expected.</p>${lk.map(k => `<div class="ln"><div><strong>You play ${num(k.ply)} ${esc(k.san)}, the trainer teaches ${esc(k.want.join(' or '))}</strong><span>${esc(LINES[k.line].op.name)}. ${k.n} of ${k.total} games, ${Math.round(k.score * 100)}% score</span></div><div><button data-learn="${k.line}" data-at="${k.ply}">Show position</button></div></div>`).join('')}` : '';
   const w = ALL.flatMap(l => Object.entries(prog[l.id]?.weak || {}).filter(([p]) => l.plies[p]).map(([p, c]) => ({ l, p: +p, c }))).sort((a, b) => b.c - a.c).slice(0, 5);
   $('weak').innerHTML = w.length ? `<h3>Moves you miss most</h3>${w.map(x => `<div class="ln"><div><strong>${num(x.p)} ${esc(x.l.plies[x.p].san)}</strong><span>${esc(x.l.op.name)}, ${esc(x.l.name)}</span></div><div><button data-learn="${x.l.id}" data-at="${x.p}">Show position</button></div></div>`).join('')}` : '';
 }
 function reviewButton() {
   const n = ALL.filter(isDue).length;
-  $('review').textContent = n ? `Review ${n} due` : ALL.some(l => !prog[l.id]) ? 'Learn a new line' : 'Practise ahead';
+  $('review').textContent = n ? `Review ${n} due` : pool().some(l => !prog[l.id]) ? 'Learn a new line' : 'Practise ahead';
 }
 
 /* ---------- input ---------- */
@@ -299,19 +320,24 @@ $('acts').onclick = e => {
   if (a === 'again') { const q = S.queue; if (q && S.done && S.missed.length) q.pop(); open(S.line.id, 'practice', q ? { queue: q } : {}); }
   if (a === 'queue') { const q = S.queue, id = q.shift(); open(id, 'practice', { queue: q }); }
   if (a === 'after') { $('lib').scrollIntoView(); S.queue = null; coach(); }
-  if (a === 'another') { const i = ALL.indexOf(S.line), n = [...ALL.slice(i + 1), ...ALL.slice(0, i)].find(l => !prog[l.id]) || ALL[(i + 1) % ALL.length]; open(n.id, prog[n.id] ? 'practice' : 'learn'); }
+  if (a === 'another') { const P = pool(), i = P.indexOf(S.line), n = [...P.slice(i + 1), ...P.slice(0, Math.max(i, 0))].find(l => !prog[l.id]) || P[(i + 1) % P.length]; open(n.id, prog[n.id] ? 'practice' : 'learn'); }
 };
 $('filter').onclick = e => { if ('f' in e.target.dataset) { S.filter = e.target.dataset.f; library(); } };
 $('lib').addEventListener('click', e => {
   const d = e.target.dataset;
+  if (d.add) { const x = prefs().extra; prefs({ extra: x.includes(d.add) ? x.filter(i => i !== d.add) : [...x, d.add] }); return usePlayer(player); }
+  if ('all' in d) { showAll = !showAll; return library(); }
   if (d.learn) open(d.learn, 'learn', { ply: +d.at || 0, scroll: 1 });
   if (d.prac) open(d.prac, 'practice', { scroll: 1 });
 });
 
 /* ---------- start; a new version of the page keeps your place ---------- */
 function start(d) {
-  const first = LINES[d?.line] || ALL.find(l => !prog[l.id]) || ALL[0];
-  open(first.id, d?.mode === 'practice' ? 'practice' : 'learn', { ply: d?.mode === 'learn' ? Math.min(d.ply, first.plies.length) : 0 });
+  const url = new URLSearchParams(location.search);
+  usePlayer(window.claude ? null : savedPlayer());
+  const first = LINES[url.get('line')] || LINES[d?.line] || pool().find(l => !prog[l.id]) || pool()[0];
+  const at = url.has('line') ? +url.get('at') || 0 : d?.mode === 'learn' ? d.ply : 0;
+  open(first.id, d?.mode === 'practice' ? 'practice' : 'learn', { ply: Math.max(0, Math.min(at, first.plies.length)) });
   if (d?.filter) S.filter = d.filter;
   library(); reviewButton(); connect();
 }

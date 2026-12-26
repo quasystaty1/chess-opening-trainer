@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Opening trainer</title>
-<meta name="claude:search" content="A chess opening trainer with a playable board. Step through opening lines for White and Black with the idea behind each key move, then play them from memory and get feedback. Missed lines come back for review on a spaced schedule. Plum board beside a coach panel; similar to a chess repertoire or flashcard drill app.">
+<meta name="claude:search" content="A chess opening trainer with a playable board. Enter a chess.com or lichess username to get a set chosen from that player’s public games. Step through opening lines for White and Black with the idea behind each key move, then play them from memory and get feedback. Missed lines come back for review. Similar to a chess repertoire or flashcard drill app.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<section id="setup" aria-label="Your games"></section>
 <main>
   <section id="stage" aria-label="Board">
     <header>
@@ -42,13 +43,15 @@
 <section id="lib">
   <div class="in">
     <div id="libhead">
-      <h2>Your openings</h2>
+      <h2 id="libtitle">All openings</h2>
       <div id="filter" role="group" aria-label="Show openings for">
         <button id="fall" data-f="">All</button><button id="fw" data-f="w">White</button><button id="fb" data-f="b">Black</button>
+        <button id="all" data-all="" hidden>Show all openings</button>
       </div>
     </div>
     <p id="source"></p>
     <div id="ops"></div>
+    <div id="leaks"></div>
     <div id="weak"></div>
     <p id="saved"></p>
   </div>

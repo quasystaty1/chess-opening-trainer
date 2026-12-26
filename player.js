@@ -4,12 +4,25 @@ import { Chess } from './chess.js';
 import { ALL, OPENINGS } from './lines.js';
 
 const PLIES = 20;            // how much of each game is kept
-const KEEP = 6000;           // most games kept in the browser
+const KEEP = 12000;          // most games kept in the browser
+const LICHESS_MAX = 3000;    // lichess sends about 30 games a second, so this is the most we ask for
 export const SITES = { chesscom: 'Chess.com', lichess: 'Lichess' };
-export const TIMES = { long: '5 minutes and longer', bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid and classical', all: 'All time controls' };
-const TIME_TEXT = { long: 'games of 5 minutes or longer', bullet: 'bullet games', blitz: 'blitz games', rapid: 'rapid and classical games', all: 'games' };
-export const timeText = f => TIME_TEXT[f];
-export const inTime = (g, f) => f === 'all' || (f === 'long' ? g.s >= 300 : g.c === f);
+export const TIMES = { bullet: 'Bullet', short: 'Blitz under 5 min', blitz: 'Blitz, 5 min and up', rapid: 'Rapid and classical' };
+export const PERIODS = { 1: 'Last month', 3: 'Last 3 months', 6: 'Last 6 months', 12: 'Last year', 0: 'All time' };
+const TIME_TEXT = { bullet: 'bullet', short: 'short blitz', blitz: '5-minute blitz', rapid: 'rapid' };
+const PERIOD_TEXT = { 1: 'from the last month', 3: 'from the last 3 months', 6: 'from the last 6 months', 12: 'from the last year', 0: 'from all time' };
+const join = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l.at(-1);
+export const timeText = f => f.times.length === 4 ? 'games in every time control' : join(f.times.map(t => TIME_TEXT[t])) + ' games';
+export const gamesText = f => `games ${PERIOD_TEXT[f.period]}, ${f.times.length === 4 ? 'every time control' : join(f.times.map(t => TIME_TEXT[t]))}`;
+export const classOf = g => g.c === 'blitz' ? (g.s >= 300 ? 'blitz' : 'short') : g.c;
+export function since(period) {
+  if (!+period) return 0;
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() - period); return +d;
+}
+export const chosen = (p, f) => { const from = since(f.period), t = new Set(f.times); return p.games.filter(g => g.t >= from && t.has(classOf(g))); };
+export const inPeriod = (p, f) => { const from = since(f.period); return p.games.filter(g => g.t >= from); };
+// true when the chosen period reaches further back than the games already read
+export const needsMore = (p, f) => !p.full && !p.stopped && since(f.period) < p.from;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export class PlayerError extends Error {}
@@ -45,50 +58,64 @@ export function fromLichess(g, user) {
   const c = { ultraBullet: 'bullet', bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'rapid' }[g.speed];
   return c ? { t: g.createdAt, w: +w, r: !g.winner ? .5 : (g.winner === 'white') === w ? 1 : 0, a: me.rating, b: op.rating, c, s: g.clock?.initial || 0, m: m.join(' ') } : null;
 }
-export async function loadPlayer(site, name, tell = () => {}, signal) {
+// Reads games back to `from`. With `have`, reads only what is older than the games already there.
+// Stopping early keeps what has been read so far.
+export async function loadPlayer(site, name, { from = since(12), have = null, tell = () => {}, signal } = {}) {
   const user = name.trim().toLowerCase();
   if (!/^[a-z0-9_-]{2,30}$/.test(user)) throw new PlayerError('name');
-  const games = [];
-  const yearAgo = new Date(); yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-  if (site === 'chesscom') {
-    const { archives } = await (await get(`https://api.chess.com/pub/player/${user}/games/archives`, { signal })).json();
-    const from = yearAgo.getFullYear() * 12 + yearAgo.getMonth();
-    const months = archives.filter(u => { const [y, m] = u.split('/').slice(-2); return y * 12 + +m - 1 >= from; }).reverse();
-    for (let i = 0; i < months.length && games.length < KEEP; i++) {      // one request at a time, as the site asks
-      tell(i / months.length, games.length);
-      const { games: list } = await (await get(months[i], { signal })).json();
-      for (const g of list.reverse()) { const x = fromChesscom(g, user); if (x && x.t >= +yearAgo) games.push(x); }
+  const games = have ? [...have.games] : [], end = have ? have.from : Infinity;
+  const p = { v: 2, site, user, name: have?.name || name.trim(), at: have?.at || Date.now(), from, full: from === 0, stopped: false };
+  let reached = have ? have.from : Date.now();
+  try {
+    if (site === 'chesscom') {
+      const { archives } = await (await get(`https://api.chess.com/pub/player/${user}/games/archives`, { signal })).json();
+      const months = archives.filter(u => { const [y, m] = u.split('/').slice(-2); return Date.UTC(y, +m, 1) + 864e5 > from && Date.UTC(y, m - 1, 1) - 864e5 < end; }).reverse();
+      for (let i = 0; i < months.length; i++) {           // one request at a time, as the site asks
+        if (games.length >= KEEP) { p.stopped = true; break; }
+        tell(i / months.length, games.length);
+        const { games: list } = await (await get(months[i], { signal })).json();
+        for (const g of [...list].reverse()) { const x = fromChesscom(g, user); if (x && x.t >= from && x.t < end) games.push(x); }
+        const [y, m] = months[i].split('/').slice(-2);
+        reached = Math.min(reached, Math.max(from, Date.UTC(y, m - 1, 1)));
+      }
+    } else {
+      const res = await get(`https://lichess.org/api/games/user/${user}?since=${Math.max(from, 1356998400000)}${have ? `&until=${end - 1}` : ''}&max=${LICHESS_MAX}&perfType=ultraBullet,bullet,blitz,rapid,classical`, { headers: { Accept: 'application/x-ndjson' }, signal });
+      const read = res.body.getReader(), dec = new TextDecoder();
+      let buf = '', seen = 0;
+      for (;;) {
+        const { done, value } = await read.read();
+        buf += done ? '\n' : dec.decode(value, { stream: true });
+        const rows = buf.split('\n'); buf = rows.pop();
+        for (const row of rows) if (row.trim()) { seen++; const raw = JSON.parse(row), x = fromLichess(raw, user); reached = Math.min(reached, raw.createdAt); if (x) games.push(x); }
+        tell(Math.min(1, seen / LICHESS_MAX), games.length);
+        if (done) break;
+      }
+      if (seen >= LICHESS_MAX) p.stopped = true;
     }
-  } else {
-    const max = 1000;
-    const res = await get(`https://lichess.org/api/games/user/${user}?since=${+yearAgo}&max=${max}&perfType=ultraBullet,bullet,blitz,rapid,classical`, { headers: { Accept: 'application/x-ndjson' }, signal });
-    const read = res.body.getReader(), dec = new TextDecoder();
-    let buf = '', seen = 0;
-    for (;;) {
-      const { done, value } = await read.read();
-      buf += done ? '\n' : dec.decode(value, { stream: true });
-      const rows = buf.split('\n'); buf = rows.pop();
-      for (const row of rows) if (row.trim()) { seen++; const x = fromLichess(JSON.parse(row), user); if (x) games.push(x); }
-      tell(Math.min(1, seen / max), games.length);
-      if (done) break;
-    }
+  } catch (e) {
+    if (!signal?.aborted && !(e instanceof PlayerError && games.length > (have?.games.length || 0))) throw e;
+    p.stopped = true;                                      // stopped by the visitor, or the site gave up part way
   }
-  return { v: 1, site, user, name: name.trim(), at: Date.now(), games: games.sort((x, y) => y.t - x.t).slice(0, KEEP) };
+  if (p.stopped) { p.from = reached; p.full = false; }
+  p.games = games.sort((x, y) => y.t - x.t);
+  return p;
 }
 
 /* ---------- keeping the player in this browser ---------- */
 const KEY = 'opening-trainer-player';
-export function savedPlayer() { try { const p = JSON.parse(localStorage.getItem(KEY)); return p?.v === 1 ? p : null; } catch { return null; } }
+export function savedPlayer() { try { const p = JSON.parse(localStorage.getItem(KEY)); if (p?.v === 1) return { ...p, v: 2, from: since(12), full: false, stopped: false }; return p?.v === 2 ? p : null; } catch { return null; } }
 export function savePlayer(p) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); }
-  catch { try { localStorage.setItem(KEY, JSON.stringify({ ...p, games: p.games.slice(0, 1500) })); } catch {} }
+  catch { const games = p.games.slice(0, 4000); try { localStorage.setItem(KEY, JSON.stringify({ ...p, games, from: games.at(-1).t, full: false })); } catch {} }
 }
-export function forgetPlayer() { try { localStorage.removeItem(KEY); localStorage.removeItem(PREFS); } catch {} }
+export function forgetPlayer() { try { localStorage.removeItem(KEY); } catch {} }
 const PREFS = 'opening-trainer-player-prefs';
 export function prefs(change) {
-  let p = { time: 'long', extra: [] };
+  let p = { period: 12, times: ['blitz', 'rapid'], extra: [] };
   try { p = { ...p, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch {}
-  if (!(p.time in TIMES)) p.time = 'long';
+  if (!(p.period in PERIODS)) p.period = 12;
+  p.times = Object.keys(TIMES).filter(t => p.times?.includes(t));
+  if (!p.times.length) p.times = ['blitz', 'rapid'];
   if (change) { p = { ...p, ...change }; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch {} }
   return p;
 }
@@ -112,8 +139,8 @@ function whiteFamily(m) {
       }
       return ['e5', F('e5other', 'Other second moves')];
     }
-    if (b1 === 'c5') return ['c5', { c3: F('alapin', 'Alapin Sicilian', 'alapin'), Nf3: ws.includes('d4') ? F('opensic', 'Open Sicilian', 'opensic') : F('nf3sic', 'Sicilian with 2.Nf3, no early d4'), Nc3: F('closed', 'Closed Sicilian'), Bc4: F('bowdler', 'Sicilian with 2.Bc4'), d4: F('morra', 'Smith-Morra Gambit') }[w2] || F('sicother', 'Other lines against the Sicilian')];
-    if (b1 === 'e6') return ['e6', w2 === 'd4' && b2 === 'd5' ? ({ e5: F('french', 'French Advance', 'french'), exd5: F('frex', 'French Exchange'), Nc3: F('frnc3', 'French with 3.Nc3'), Nd2: F('frnd2', 'French Tarrasch') }[w3] || F('frother', 'Other lines against the French')) : F('fr-' + w2, `French with 2.${w2}`)];
+    if (b1 === 'c5') return ['c5', { c3: F('alapin', 'Alapin Sicilian', 'alapin'), Nf3: ws.includes('d4') ? F('opensic', 'Open Sicilian', 'opensic') : F('nf3sic', 'Sicilian with 2.Nf3, no early d4'), Nc3: F('closed', 'Closed Sicilian'), Bc4: F('bowdler', 'Sicilian with 2.Bc4', 'bowdler'), d4: F('morra', 'Smith-Morra Gambit') }[w2] || F('sicother', 'Other lines against the Sicilian')];
+    if (b1 === 'e6') return ['e6', w2 === 'd4' && b2 === 'd5' ? ({ e5: F('french', 'French Advance', 'french'), exd5: F('frex', 'French Exchange'), Nc3: F('frnc3', 'French with Nc3', 'frnc3'), Nd2: F('frnd2', 'French Tarrasch') }[w3] || F('frother', 'Other lines against the French')) : w2 === 'Nc3' ? F('frnc3', 'French with Nc3', 'frnc3') : F('fr-' + w2, `French with 2.${w2}`)];
     return ['other', F('otherw', 'Lines against other replies', 'otherw')];
   }
   if (w1 === 'd4') {
@@ -139,7 +166,7 @@ function blackFamily(m) {
     if (e6 >= 0) return ['bd4', F('nimzo', 'Nimzo and Queen’s Indian')];
     return ['bd4', F('d4b', 'Other defences')];
   }
-  return ['bother', F('b-flank', 'Replies to 1.c4, 1.Nf3 and others')];
+  return ['bother', F('flank', 'Replies to 1.c4, 1.Nf3 and others', 'flank')];
 }
 export const family = g => (g.w ? whiteFamily : blackFamily)(g.m.split(' '));
 export const expected = g => 1 / (1 + 10 ** ((g.b - g.a) / 400));
@@ -166,12 +193,12 @@ const LINE_OP = Object.fromEntries(ALL.map(l => [l.id, l.op.id]));
 
 /* ---------- the plan: keep, repair, replace ---------- */
 const SLOTS = {
-  e5: ['White, against 1…e5', ['vienna', 'italian', 'scotch', 'ruy']], c5: ['White, against the Sicilian', ['alapin', 'opensic']],
-  e6: ['White, against the French', ['french']], other: ['White, against other replies', ['otherw']], d4: ['White, after 1.d4', ['london', 'qg']],
-  first: ['White, first move', []], be4: ['Black, against 1.e4', ['open', 'caro', 'sicb', 'frenchb', 'scandib']], bd4: ['Black, against 1.d4', ['slav', 'qgd', 'kid', 'dutch']], bother: ['Black, against everything else', []],
+  e5: ['White, against 1…e5', ['vienna', 'italian', 'scotch', 'ruy']], c5: ['White, against the Sicilian', ['alapin', 'opensic', 'bowdler']],
+  e6: ['White, against the French', ['french', 'frnc3']], other: ['White, against other replies', ['otherw']], d4: ['White, after 1.d4', ['london', 'qg']],
+  first: ['White, first move', []], be4: ['Black, against 1.e4', ['open', 'caro', 'sicb', 'frenchb', 'scandib']], bd4: ['Black, against 1.d4', ['slav', 'qgd', 'kid', 'dutch']], bother: ['Black, against everything else', ['flank']],
 };
-const DEFAULT = { e5: 'italian', c5: 'alapin', e6: 'french', other: 'otherw', d4: 'london', be4: 'open', bd4: 'qgd' };
-const SWAP = { e5: { italian: 'scotch' }, c5: { alapin: 'opensic' }, d4: { london: 'qg' } };
+const DEFAULT = { e5: 'italian', c5: 'alapin', e6: 'french', other: 'otherw', bother: 'flank', d4: 'london', be4: 'open', bd4: 'qgd' };
+const SWAP = { e5: { italian: 'scotch' }, c5: { alapin: 'opensic' }, e6: { french: 'frnc3' }, d4: { london: 'qg' } };
 const FIT = { bd4: { caro: 'slav', scandib: 'slav', frenchb: 'qgd', open: 'qgd', sicb: 'kid' }, be4: { slav: 'caro', qgd: 'frenchb', kid: 'sicb', dutch: 'frenchb' } };
 const opName = id => OPENINGS.find(o => o.id === id).name;
 const stat = list => {
@@ -183,8 +210,9 @@ const group = (list, f) => { const o = {}; for (const x of list) (o[f(x)] ??= []
 export const pct = x => Math.round(x * 100) + '%';
 export const points = d => { const p = Math.round(d * 100); return p === 0 ? 'level with what the ratings predict' : `${Math.abs(p)} ${Math.abs(p) === 1 ? 'point' : 'points'} ${p > 0 ? 'above' : 'below'} what the ratings predict`; };
 
-export function analyse(player, time = 'long', extra = []) {
-  const games = player.games.filter(g => inTime(g, time)).map(g => { const [slot, fam] = family(g); return { ...g, slot, fam }; });
+export function analyse(player, f) {
+  const { extra } = f;
+  const games = chosen(player, f).map(g => { const [slot, fam] = family(g); return { ...g, slot, fam }; });
   const slots = {};
   for (const [key, list] of Object.entries(group(games, g => g.slot))) {
     const known = list.filter(g => g.fam !== NONE);
@@ -206,8 +234,8 @@ export function analyse(player, time = 'long', extra = []) {
     const p = { slot: key, title: s.title, n: s.n, main, op: null, verdict: '', text: '' };
     const partner = plan[key === 'bd4' ? 'be4' : 'bd4']?.op, fit = FIT[key]?.[partner];
     const fresh = not => [fit, SWAP[key]?.[not], DEFAULT[key], ...offer].find(x => x && x !== not);
-    if (key === 'first' || key === 'bother') return Object.assign(p, { verdict: 'none', text: `${s.n} games${main && key === 'first' ? `, mostly ${main.name}` : ''}, ${pct(s.score)}, ${points(s.diff)}. There are no lines for ${key === 'first' ? 'this first move' : 'these openings'} here yet.`, alt: key === 'first' && !use.includes('d4') ? 'london' : null });
-    if (key === 'other') return Object.assign(p, { op: 'otherw', verdict: s.n < 10 ? 'start' : s.sure <= -.015 ? 'repair' : 'keep', text: s.n < 10 ? `Only ${s.n} games here, so treat these lines as a starting point.` : `You score ${pct(s.score)} in ${s.n} games, ${points(s.diff)}.` });
+    if (key === 'first') return Object.assign(p, { verdict: 'none', text: `${s.n} games${main ? `, mostly ${main.name}` : ''}, ${pct(s.score)}, ${points(s.diff)}. There are no lines for this first move here yet.`, alt: !use.includes('d4') ? 'london' : null });
+    if (key === 'other' || key === 'bother') return Object.assign(p, { op: DEFAULT[key], verdict: s.n < 10 ? 'start' : s.sure <= -.015 ? 'repair' : 'keep', text: s.n < 10 ? `Only ${s.n} games here, so treat these lines as a starting point.` : `You score ${pct(s.score)} in ${s.n} games, ${points(s.diff)}.` });
     if (s.n < 10 || !main) {
       const op = main?.lib || fresh();
       return Object.assign(p, { op, verdict: 'start', text: `Only ${s.n} ${s.n === 1 ? 'game' : 'games'} here, too few to judge. The ${opName(op)} is a sound place to start.` });
@@ -249,7 +277,9 @@ export function analyse(player, time = 'long', extra = []) {
       const x = seen[side + path[i].key] ??= { side, opts, fen: path[i].fen, ply: i, total: 0, by: {} };
       x.total++;
       const san = path[i + 1].san;
-      if (!opts.some(o => o.san === san)) { (x.by[san] ??= []).push(g); break; }
+      if (!opts.some(o => o.san === san)) {
+        if (path.slice(i + 2).some(n => ends[side][n.key])) continue;      // same position by another move order
+        (x.by[san] ??= []).push(g); break; }
     }
   }
   const leaks = [];

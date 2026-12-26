@@ -6,7 +6,16 @@ Learn chess openings on a playable board, then practise them from memory. Missed
 - **Practice** plays the opponent's moves while you find yours. Wrong moves get a hint, then the answer.
 - **Review** collects the lines that are due and hides their names.
 
-It covers the Vienna and Italian, Alapin Sicilian and French Advance for White, and the Caro-Kann, Slav and King's Indian for Black.
+It has 23 opening groups for White and Black, each with its main idea, goals and lines.
+
+## A set from your own games
+
+Enter a chess.com or lichess username, pick a period and any mix of time controls, and the trainer marks each opening to keep, repair or replace. The player data page shows rating over time, results by opening against what the ratings predict, and where the games leave the trainer's lines.
+
+- The visitor's browser reads the games straight from the two sites' public APIs. There is no server, no account and no AI, and the games are kept only in that browser.
+- Lichess sends about 30 games a second, so it is read up to 3,000 games at a time. Chess.com is read a month at a time, up to about 12,000 games.
+- A line marked as left early isn't always a mistake. The site doesn't run a chess engine.
+- Small samples are pulled towards "no difference" before anything is marked, and thin ones say so.
 
 ## Run it
 
@@ -24,7 +33,7 @@ Progress is saved in each visitor's own browser. Nobody shares or sees anyone el
 
 ## Change the openings
 
-Edit `openings.js`. A line looks like this, with the explanation in braces after its move:
+Edit `openings.js`. Which openings are suggested for whom is decided in `player.js`. A line looks like this, with the explanation in braces after its move:
 
     { id: 'my-line', name: 'My line', moves: 'e4 e5 Nf3 {Attacks e5.} Nc6' }
 
