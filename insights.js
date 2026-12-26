@@ -1,6 +1,6 @@
 // Patterns in a player's games that they can act on. A pattern is only called one when it is unlikely to be chance.
 import { ALL, LINES } from './lines.js';
-import { stat, expected, walk, family } from './player.js';
+import { stat, walk, family, classOf } from './player.js';
 
 const SD = .48;                                 // how much one game's score varies around what the ratings predict
 export function compare(list, base) {           // z: how many standard errors away from the player's usual level
@@ -65,7 +65,7 @@ export function insights(games, plan) {
   out.quick = quick.length; out.rate = rate;
 
   /* openings that cost the most */
-  const fams = Object.values(plan.slots).flatMap(s => s.fams.map(f => ({ ...f, slot: s.key }))).map(f => ({ ...f, z: (f.diff - base) * Math.sqrt(f.n) / SD, cost: -(f.diff - base) * f.n })).filter(f => f.n >= 25 && f.cost > 0 && (f.z <= -1.6 || plan.plan.some(p => p.slot === f.slot && p.verdict === 'replace' && p.main.key === f.key))).sort((a, b) => b.cost - a.cost);
+  const fams = Object.values(plan.slots).flatMap(s => s.fams.map(f => ({ ...f, slot: s.key }))).map(f => ({ ...f, z: (f.diff - base) * Math.sqrt(f.w) / SD, cost: -(f.diff - base) * f.w })).filter(f => f.n >= 25 && f.cost > 0 && (f.z <= -1.6 || plan.plan.some(p => p.slot === f.slot && p.verdict === 'replace' && p.main.key === f.key))).sort((a, b) => b.cost - a.cost);
 
   /* the short list, by points lost, one of each kind */
   const add = (kind, cost, title, text, act) => out.todo.push({ kind, cost, title, text, act });
@@ -73,7 +73,7 @@ export function insights(games, plan) {
   const top = LINES[plan.order.find(id => plan.reached[id])] || LINES[plan.order[0]];
   if (clear(late) && late.z < 0) add('long', late.cost, 'Win more of your long games', `Past move 40 you score ${say(late)}. That is about ${pts(late.cost)} points lost compared with your usual level.`, { href: 'https://lichess.org/practice', text: 'Practise endgames on lichess', out: true });
   if (clear(behind) && behind.z < 0 && top) add('clock', behind.cost, 'Play the opening faster', `In ${behind.n} of ${out.timed} games you are well behind on time by move 20. There you score ${gap(behind)}. Knowing your lines saves time early.`, { href: `index.html?line=${top.id}`, text: 'Study the line you meet most' });
-  if (fams[0]) { const p = plan.plan.find(p => p.slot === fams[0].slot), l = p && plan.order.find(id => LINES[id].op.id === p.op); add('opening', fams[0].cost, p?.verdict === 'replace' ? `Replace the ${fams[0].name}` : `Repair the ${fams[0].name}`, `You score ${say(fams[0])}. No other opening costs you more points.`, l && { href: `index.html?line=${l}`, text: `Study the ${LINES[l].op.name}` }); }
+  if (fams[0]) { const p = plan.plan.find(p => p.slot === fams[0].slot), l = p && plan.order.find(id => LINES[id].op.id === p.op); add('opening', fams[0].cost, p?.verdict === 'replace' ? `Replace the ${fams[0].name}` : `Repair the ${fams[0].name}`, `You score ${say(fams[0])}.${fams[0].basis ? ` That is ${fams[0].basis}.` : ''} No other opening costs you more points.`, l && { href: `index.html?line=${l}`, text: `Study the ${LINES[l].op.name}` }); }
   const trap = out.traps[0];
   if (trap) add('trap', trap.hits.length * .5, 'Stop one quick loss', `${trap.hits.length} of your ${trap.all} games that start ${moves(trap.ms)} were lost within 20 moves.`, { href: '#traps', text: 'See the position' });
   if (clear(after) && after.z < 0) add('tilt', after.cost, 'Pause after a loss', `In the game right after a loss you score ${say(after)}. A short break costs nothing.`, null);
@@ -97,4 +97,22 @@ export function repeated(games, max = 40) {
     }
   }
   return Object.values(at).filter(x => x.list.length >= 4).sort((a, b) => b.list.length - a.list.length).slice(0, max);
+}
+
+/* one opening in fast and in slow games, each against the player's usual level there */
+const FAST = ['bullet', 'short'], SURE = 2.33;           // about a 1 in 50 chance of a false alarm per opening
+export function compareFormats(games) {
+  const fast = games.filter(g => FAST.includes(classOf(g))), slow = games.filter(g => !FAST.includes(classOf(g)));
+  const bf = stat(fast).diff, bs = stat(slow).diff, by = {};
+  for (const [side, list] of [['fast', fast], ['slow', slow]]) for (const g of list) {
+    const fam = family(g)[1]; if (fam.key === '?') continue;
+    (by[g.w + fam.key] ??= { name: fam.name, w: g.w, fast: [], slow: [] })[side].push(g);
+  }
+  const rows = Object.values(by).filter(x => x.fast.length >= 25 && x.slow.length >= 25).map(x => {
+    const a = compare(x.fast, bf), b = compare(x.slow, bs), da = a.diff - bf, db = b.diff - bs;
+    const gap = (da - db) / (SD * Math.sqrt(1 / a.n + 1 / b.n)), both = (da * a.n + db * b.n) / (SD * Math.sqrt(a.n + b.n));
+    const kind = gap <= -SURE && da < 0 ? 'fast' : gap >= SURE && db < 0 ? 'slow' : both <= -SURE && da < -.02 && db < -.02 ? 'weak' : both >= SURE && da > .02 && db > .02 ? 'good' : '';
+    return { name: x.name, w: x.w, fast: a, slow: b, kind, both };
+  }).sort((x, y) => x.both - y.both);
+  return { rows, tested: rows.length };
 }

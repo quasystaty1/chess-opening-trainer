@@ -6,8 +6,8 @@
 <meta name="claude:search" content="A chess opening trainer with a playable board. Enter a chess.com or lichess username to get a set chosen from that player’s public games. Step through opening lines for White and Black with the idea behind each key move, then play them from memory and get feedback. Missed lines come back for review. Similar to a chess repertoire or flashcard drill app.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=bb9a210f">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=bb9a210f","./chess.js":"./chess.js?v=bb9a210f","./dash.js":"./dash.js?v=bb9a210f","./engine.js":"./engine.js?v=bb9a210f","./insights.js":"./insights.js?v=bb9a210f","./lines.js":"./lines.js?v=bb9a210f","./openings.js":"./openings.js?v=bb9a210f","./player.js":"./player.js?v=bb9a210f","./setup.js":"./setup.js?v=bb9a210f"}}</script>
+<link rel="stylesheet" href="style.css?v=b2a2dc23">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=b2a2dc23","./chess.js":"./chess.js?v=b2a2dc23","./dash.js":"./dash.js?v=b2a2dc23","./engine.js":"./engine.js?v=b2a2dc23","./insights.js":"./insights.js?v=b2a2dc23","./lines.js":"./lines.js?v=b2a2dc23","./openings.js":"./openings.js?v=b2a2dc23","./player.js":"./player.js?v=b2a2dc23","./setup.js":"./setup.js?v=b2a2dc23"}}</script>
 </head>
 <body>
 <nav id="nav" aria-label="Main"><a href="index.html" aria-current="page">Trainer</a><a href="player.html">Player data</a><a id="change" href="?change=1">Choose player</a></nav>
@@ -57,7 +57,7 @@
     <p id="source"></p>
     <details id="how"><summary>How the trainer decides</summary>
       <ol>
-        <li><strong>It reads your games.</strong> Only the period and time controls picked at the top count. Change either one and the trainer is rebuilt.</li>
+        <li><strong>It reads your games.</strong> You pick a format to train for and a period at the top. Change either one and the trainer is rebuilt. If an opening has too few games in that format, it borrows from the closest one. Those games count for half or a quarter, and the reason says so.</li>
         <li><strong>It names each opening and scores it.</strong> Your results are compared with what the two ratings predict, so strong opponents don’t count against you. Small samples count for less.</li>
         <li><strong>It picks what to study.</strong> Level or better is Keep. A little below is Repair. Well below is Replace, with another opening suggested. With under 10 games you get a standard opening to start with.</li>
         <li><strong>It puts lines in order.</strong> New openings come first, then repairs, then keeps. In openings you already play, the lines you meet or leave most often come first.</li>
@@ -71,6 +71,6 @@
     <p id="saved"></p>
   </div>
 </section>
-<script type="module" src="app.js?v=bb9a210f"></script>
+<script type="module" src="app.js?v=b2a2dc23"></script>
 </body>
 </html>

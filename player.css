@@ -46,3 +46,9 @@ table{border-collapse:collapse;width:100%;max-width:560px}th,td{text-align:right
 #pairs{display:grid;gap:32px 48px}#data progress{width:100%;accent-color:var(--sun)}
 #data a:not(.btn){color:inherit;text-underline-offset:3px}
 @media(min-width:860px){#pairs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#classes{display:grid;gap:24px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+#classes article{border-top:2px solid var(--line);padding-top:12px}#classes article.on{border-top:6px solid var(--sun);padding-top:8px}
+#classes dl{margin:10px 0 0;display:grid;gap:4px}#classes dl div{display:flex;justify-content:space-between;gap:12px}#classes dt{color:var(--soft)}#classes dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+#classes dl div:first-child dd{font:700 26px/1.1 "Familjen Grotesk",sans-serif}
+#across{display:grid;gap:32px 48px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}#across article{display:grid;gap:6px;align-content:start}
+#across .rest{grid-column:1/-1}#across .rest>div{display:grid;gap:24px 48px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}

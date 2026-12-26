@@ -10,7 +10,7 @@ It has 23 opening groups for White and Black, each with its main idea, goals and
 
 ## A set from your own games
 
-Enter a chess.com or lichess username, pick a period and any mix of time controls, and the trainer marks each opening to keep, repair or replace. The player data page shows rating over time, results by opening against what the ratings predict, and where the games leave the trainer's lines. It also shows what to work on first, quick losses that start the same way, and patterns in game length, clock use and sessions. On request, Stockfish checks the early moves a player repeats.
+Enter a chess.com or lichess username, pick a period and the format you train for, and the trainer marks each opening to keep, repair or replace. The player data page shows rating over time, results by opening against what the ratings predict, and where the games leave the trainer's lines. It also shows what to work on first, quick losses that start the same way, and patterns in game length, clock use and sessions. Every format keeps its own profile, and the page names openings that are weak everywhere, only in fast games or only in slow ones. Openings with too few games in the chosen format borrow from the closest one, at a lower weight. On request, Stockfish checks the early moves a player repeats.
 
 - The visitor's browser reads the games straight from the two sites' public APIs. There is no server, no account and no AI, and the games are kept only in that browser.
 - Lichess sends about 30 games a second, so it is read up to 3,000 games at a time. Chess.com is read a month at a time, up to about 12,000 games.

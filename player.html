@@ -6,9 +6,9 @@
 <meta name="description" content="Openings, ratings and early habits from a player's public chess.com or lichess games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css?v=bb9a210f">
-<link rel="stylesheet" href="player.css?v=bb9a210f">
-<script type="importmap">{"imports":{"./app.js":"./app.js?v=bb9a210f","./chess.js":"./chess.js?v=bb9a210f","./dash.js":"./dash.js?v=bb9a210f","./engine.js":"./engine.js?v=bb9a210f","./insights.js":"./insights.js?v=bb9a210f","./lines.js":"./lines.js?v=bb9a210f","./openings.js":"./openings.js?v=bb9a210f","./player.js":"./player.js?v=bb9a210f","./setup.js":"./setup.js?v=bb9a210f"}}</script>
+<link rel="stylesheet" href="style.css?v=b2a2dc23">
+<link rel="stylesheet" href="player.css?v=b2a2dc23">
+<script type="importmap">{"imports":{"./app.js":"./app.js?v=b2a2dc23","./chess.js":"./chess.js?v=b2a2dc23","./dash.js":"./dash.js?v=b2a2dc23","./engine.js":"./engine.js?v=b2a2dc23","./insights.js":"./insights.js?v=b2a2dc23","./lines.js":"./lines.js?v=b2a2dc23","./openings.js":"./openings.js?v=b2a2dc23","./player.js":"./player.js?v=b2a2dc23","./setup.js":"./setup.js?v=b2a2dc23"}}</script>
 </head>
 <body>
 <nav id="nav" aria-label="Main"><a href="index.html">Trainer</a><a href="player.html" aria-current="page">Player data</a><a id="change" href="?change=1">Choose player</a></nav>
@@ -19,19 +19,20 @@
   <section id="tiles" aria-label="Summary"></section>
   <section id="rate">
     <h2>Rating over time</h2>
-    <p>For the period and time controls picked above. Bullet, blitz and rapid each have their own rating, so compare the shape, not the height.</p>
+    <p>Every format in the chosen period. Bullet, blitz and rapid each have their own rating, so compare the shape, not the height.</p>
     <div id="key"></div>
     <div id="chart"><svg id="plot" role="img" aria-label="Line chart of ratings over time"></svg><div id="tip" hidden></div></div>
     <details><summary>Show as a table</summary><div class="scroll" id="table"></div></details>
   </section>
-  <section><h2>By time control</h2><p>Every time control in the chosen period, whichever ones are picked above.</p><div id="classes"></div></section>
+  <section><h2>Your profile in each format</h2><p>Each format keeps its own numbers. The rest of this page is about the one you’re training for, unless it says otherwise.</p><div id="classes"></div></section>
   <section><h2>Results by opening</h2><p id="expl"></p><div id="opens"></div></section>
+  <section><h2>The same opening, fast and slow</h2><p>Fast is bullet and blitz under 5 minutes. Slow is everything longer. Each side is measured against your usual level in that group, and a pattern is only named when chance is an unlikely explanation. The reasons given are the likely ones, not proof.</p><div id="across"></div></section>
   <section><h2>Where the games leave the lines</h2><p id="leakp"></p><div id="spots" class="boards"></div></section>
   <section id="errors"><h2>Early mistakes you repeat</h2><p>A chess engine can check the early moves that come up in at least four games. It runs in your browser and needs a 7 MB download.</p>
     <div class="row"><button id="check" class="sun">Check with the engine</button><button id="halt" hidden>Stop here</button><span id="cstate" role="status"></span></div><progress id="cbar" max="1" value="0" aria-label="Positions checked" hidden></progress><div id="found" class="boards"></div></section>
   <section id="traps"><h2>Quick losses that start the same way</h2><p id="trapp"></p><div id="traplist" class="boards"></div></section>
   <section id="more"><h2>What else goes with winning and losing</h2><p>The bars show points above or below what the ratings predict. These are patterns, not proof of a cause. Paler bars are too small or too close to the usual level to count on.</p><div id="pairs"></div></section>
 </div>
-<script type="module" src="dash.js?v=bb9a210f"></script>
+<script type="module" src="dash.js?v=b2a2dc23"></script>
 </body>
 </html>

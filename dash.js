@@ -1,8 +1,8 @@
 import { Chess } from './chess.js';
 import { LINES } from './lines.js';
-import { analyse, savedPlayer, prefs, stat, pct, gameUrl, timeText, inPeriod, classOf, chosen, TIMES } from './player.js';
+import { analyse, savedPlayer, settle, stat, pct, gameUrl, timeText, inPeriod, classOf, TIMES, MAINS } from './player.js';
 import { mountSetup, playerBar, wantsChange } from './setup.js';
-import { insights, repeated, moves, isClear } from './insights.js';
+import { compareFormats, insights, repeated, moves, isClear } from './insights.js';
 import { Engine } from './engine.js';
 
 const $ = id => document.getElementById(id);
@@ -17,28 +17,45 @@ function show(p) {
   $('data').hidden = !p;
   $('who').textContent = p ? `${p.name}’s chess data` : 'Player data';
   if (!p || changing) return mountSetup($('setup'), q => { changing = false; show(q); }, p);
-  const f = prefs(), a = analyse(p, f), period = inPeriod(p, f);
-  playerBar($('setup'), p, a.games.length, { page: ['index.html', 'Open your trainer'], change: show, lead: 'Show results for' });
+  const f = settle(p), a = analyse(p, f), period = inPeriod(p, f);
+  playerBar($('setup'), p, a.games.length, { page: ['index.html', 'Open your trainer'], change: show });
   const vs = s => s.n ? `${sign(s.diff)} against ${pct(s.exp)} expected` : 'No games';
   $('tiles').innerHTML = [['Games', a.games.length.toLocaleString(), timeText(f)], ['Score', a.all.n ? pct(a.all.score) : '–', vs(a.all)], ['As White', a.white.n ? pct(a.white.score) : '–', vs(a.white)], ['As Black', a.black.n ? pct(a.black.score) : '–', vs(a.black)]]
     .map(([t, b, s]) => `<div><span>${t}</span><b>${b}</b><span>${esc(s)}</span></div>`).join('');
 
   $('classes').innerHTML = Object.keys(TIMES).map(c => {
-    const s = stat(period.filter(g => classOf(g) === c));
-    return s.n ? bar(TIMES[c], s) : '';
+    const l = period.filter(g => classOf(g) === c), s = stat(l), k = l.filter(g => g.k), t = k.filter(g => g.k[0] !== null && g.k[1] !== null), on = MAINS[f.main].of.includes(c);
+    if (!s.n) return '';
+    const habit = k.length < 25 ? 'Too few games to judge clock habits.' : `Well behind on time at move 20 in ${pct(t.filter(g => g.k[0] < g.k[1] - .1).length / (t.length || 1))} of games that get there. In time trouble in ${pct(k.filter(g => g.k[2] < .1).length / k.length)}.`;
+    return `<article${on ? ' class="on"' : ''}><h3>${TIMES[c]}</h3><p class="s">${on ? 'Training for this' : 'For comparison'}</p><dl><div><dt>Rating</dt><dd>${l[0].a}</dd></div><div><dt>Games</dt><dd>${s.n.toLocaleString()}</dd></div><div><dt>Score</dt><dd>${pct(s.score)}</dd></div><div><dt>Against expected</dt><dd>${sign(s.diff)}</dd></div></dl><p class="s">${habit}</p></article>`;
   }).join('');
-  $('expl').textContent = `Score counts a draw as half. The bar shows points above or below what the two ratings predict, for ${timeText(f)}. Paler bars have under 50 games, so read those as hints.`;
+  $('expl').textContent = `Score counts a draw as half. The bar shows points above or below what the two ratings predict, for ${timeText(f)}. Where it says so, thin openings borrow games from the closest format, which count for less. Paler bars have under 50 games, so read those as hints.`;
   const side = (title, keys) => `<div><h3>${title}</h3>${keys.map(k => a.slots[k]).filter(Boolean).map(s => {
     const big = s.fams.filter(x => x.n >= 5), small = s.fams.filter(x => x.n < 5).reduce((n, x) => n + x.n, 0);
     return `<h4>${esc(s.title.replace(/^(White|Black), /, '').replace(/^./, c => c.toUpperCase()))}</h4>${big.map(x => bar(x.name, x)).join('')}${small ? `<p class="s">${small} more ${small === 1 ? 'game' : 'games'} in rarer choices.</p>` : ''}`;
-  }).join('') || '<p>No games in this time control.</p>'}</div>`;
+  }).join('') || '<p>No games in this format.</p>'}</div>`;
   $('opens').innerHTML = side('White', ['e5', 'c5', 'e6', 'other', 'd4', 'first']) + side('Black', ['be4', 'bd4', 'bother']);
 
   look(a, f);
   $('leakp').textContent = a.leaks.length ? 'Positions that come up often, where the move played is not the one the trainer teaches. Red is the move played, yellow is the taught move. A different move isn’t always a mistake, so check the score.' : 'Nothing stands out. Either the games follow the lines, or there are too few games here to tell.';
   spots();
-  rating(chosen(p, f));
+  rating(period);
+  $('across').innerHTML = across(period, f);
 }
+const READ = {
+  weak: ['Weak in fast and slow games', 'Most likely the opening itself, or how well you know it. Study this first.'],
+  fast: ['Weaker in fast games only', 'Most likely speed or habit. Drill the lines until the moves come quickly, and keep the opening.'],
+  slow: ['Weaker in slow games only', 'Most likely opponents have time to find the right reply. Check the line itself.'],
+  good: ['Strong in fast and slow games', 'This one works for you. Keep playing it.'],
+};
+function across(period, f) {
+  const { rows, tested } = compareFormats(period);
+  if (!tested) return '<p>No opening has 25 games in both fast and slow formats yet. Try a longer period.</p>';
+  const text = Object.keys(READ).map(k => { const l = rows.filter(r => r.kind === k); return l.length ? `<article><h3>${READ[k][0]}</h3><p>${READ[k][1]}</p>${l.map(pair).join('')}</article>` : ''; }).join('');
+  const rest = rows.filter(r => !r.kind);
+  return text + (rest.length ? `<article class="rest"><h3>No clear pattern</h3><p>With this many games, chance alone could give these results.</p><div>${rest.map(pair).join('')}</div></article>` : '');
+}
+const pair = r => `<div class="pair"><h4>${esc(r.name)}, as ${r.w ? 'White' : 'Black'}</h4>${bar('Fast', r.fast)}${bar('Slow', r.slow)}</div>`;
 let now = null;                                   // what is on screen, for the engine check
 const games = l => l.filter(g => /^\w+$/.test(g.i || '')).slice(0, 3).map((g, i) => `<a href="${gameUrl(player.site, g)}" target="_blank" rel="noopener">game ${i + 1}</a>`).join(', ');
 const see = l => { const t = games(l); return t ? `<p class="s">See ${t}.</p>` : ''; };
@@ -48,7 +65,7 @@ function verdict(k) {
   return `<p class="v ${v.drop >= 7 ? 'badv' : ''}">Engine: ${v.drop >= 7 ? `${loses(v)}. Best was ${esc(v.best)}` : v.drop >= 4 ? 'slightly worse than the best move' : 'a fine move, just a different one'}.</p>`;
 }
 function spots() {
-  $('spots').innerHTML = now.a.leaks.slice(0, 8).map(k => `<div class="spot">${mini(k)}<p><strong>${num(k.ply)} ${esc(k.san)}</strong> in ${k.n} of ${k.total} games. The trainer teaches <strong>${esc(k.want.join(' or '))}</strong>.</p><p class="s">${esc(LINES[k.line].op.name)}. ${pct(k.score)} score, ${sign(k.diff)} against expected.</p>${verdict(k)}${study(k.line, k.ply)}</div>`).join('');
+  $('spots').innerHTML = now.a.leaks.slice(0, 8).map(k => `<div class="spot">${mini(k)}<p><strong>${num(k.ply)} ${esc(k.san)}</strong> in ${k.n} of ${k.total} games. The trainer teaches <strong>${esc(k.want.join(' or '))}</strong>.</p><p class="s">${esc(LINES[k.line].op.name)}. ${pct(k.score)} score, ${sign(k.diff)} against expected.${k.lent ? ` ${k.lent} of these games are from other formats.` : ''}</p>${verdict(k)}${study(k.line, k.ply)}</div>`).join('');
 }
 function look(a, f) {
   const x = insights(a.games, a);
@@ -63,7 +80,7 @@ function look(a, f) {
     $('reread').onclick = () => $('again').click();
     return;
   }
-  $('tasks').innerHTML = x.todo.length ? x.todo.map(t => `<article><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p>${t.act ? `<a class="btn" href="${t.act.href}"${t.act.out ? ' target="_blank" rel="noopener"' : ''}>${esc(t.act.text)}</a>` : ''}</article>`).join('') : `<p>Nothing stands out from ${a.games.length} games. Try a longer period or more time controls, or run the engine check below.</p>`;
+  $('tasks').innerHTML = x.todo.length ? x.todo.map(t => `<article><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p>${t.act ? `<a class="btn" href="${t.act.href}"${t.act.out ? ' target="_blank" rel="noopener"' : ''}>${esc(t.act.text)}</a>` : ''}</article>`).join('') : `<p>Nothing stands out from ${a.games.length} games. Try a longer period, or run the engine check below.</p>`;
   $('trapp').textContent = x.traps.length ? `You lose ${x.quick} of ${a.games.length} games within 20 moves. These starts lead to it far more often than that.` : `You lose ${x.quick} of ${a.games.length} games within 20 moves. No single opening position explains them.`;
   $('traplist').innerHTML = x.traps.map(t => `<div class="spot">${mini({ fen: t.fen, san: '', want: [''], ply: t.ms.length, flip: !t.w })}<p><strong>${esc(moves(t.ms))}</strong></p><p>${t.hits.length} of ${t.all} games lost within 20 moves.</p>${see(t.hits)}${t.line ? study(t.line, t.ply) : ''}</div>`).join('');
   const block = (title, rows, note) => { const l = rows.filter(r => r.n >= 10); return l.length ? `<div><h3>${title}</h3>${l.map(r => bar(r.name, r, !isClear(r))).join('')}<p class="s">${note}</p></div>` : ''; };
@@ -112,7 +129,7 @@ function results(part) {
 }
 function bar(name, s, faint = s.n < 50) {
   const p = Math.round(s.diff * 100), w = Math.min(Math.abs(p), 30) / 30 * 36;
-  return `<div class="row3" title="${esc(name)}: ${pct(s.score)} scored, ${pct(s.exp)} expected, ${s.n} games"><div><strong>${esc(name)}</strong><span>${s.n} ${s.n === 1 ? 'game' : 'games'}, ${pct(s.score)}</span></div><div class="dv">${p ? `<i class="${p > 0 ? 'u' : 'n'}${faint ? ' thin' : ''}" style="width:${w}%"></i>` : ''}<b style="${p >= 0 ? 'left' : 'right'}:calc(50% + ${w}% + 6px)">${sign(s.diff)}</b></div></div>`;
+  return `<div class="row3" title="${esc(name)}: ${pct(s.score)} scored, ${pct(s.exp)} expected, ${s.n} games"><div><strong>${esc(name)}</strong><span>${s.basis || `${s.n} ${s.n === 1 ? 'game' : 'games'}`}, ${pct(s.score)}</span></div><div class="dv">${p ? `<i class="${p > 0 ? 'u' : 'n'}${faint ? ' thin' : ''}" style="width:${w}%"></i>` : ''}<b style="${p >= 0 ? 'left' : 'right'}:calc(50% + ${w}% + 6px)">${sign(s.diff)}</b></div></div>`;
 }
 function mini(k) {
   const g = new Chess(k.fen), flip = k.flip ?? g.turn() === 'b';
@@ -127,10 +144,10 @@ function mini(k) {
   return `<div class="mini" role="img" aria-label="${k.san ? `Position before ${num(k.ply)} ${esc(k.san)}` : 'Position after these moves'}">${img}<svg viewBox="0 0 8 8">${[[k.san, '#d8382f'], [k.want[0], '#f5b52e']].map(a => ({ a, L: len(a[0]) })).sort((x, y) => y.L - x.L).map(x => arrow(...x.a)).join('')}</svg></div>`;
 }
 
-/* ---------- rating chart: the last rating of each week, per time control ---------- */
+/* ---------- rating chart: the last rating of each week, per format ---------- */
 const DAY = 864e5, when = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 let geo = null;
-function rating(games) {
+function rating(games) {                           // every format, always: each has its own line
   series = Object.keys(CLASS).map(c => {
     const by = {};
     for (const g of [...games].reverse()) if (g.c === c) by[Math.floor(g.t / DAY / 7)] = { t: g.t, v: g.a };

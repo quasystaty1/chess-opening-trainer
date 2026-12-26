@@ -7,20 +7,45 @@ const PLIES = 24;            // how much of each game is kept
 const KEEP = 12000;          // most games kept in the browser
 const LICHESS_MAX = 3000;    // lichess sends about 30 games a second, so this is the most we ask for
 export const SITES = { chesscom: 'Chess.com', lichess: 'Lichess' };
+// The four formats, from fastest to slowest. Each keeps its own numbers.
 export const TIMES = { bullet: 'Bullet', short: 'Blitz under 5 min', blitz: 'Blitz, 5 min and up', rapid: 'Rapid and classical' };
+const PACE = Object.keys(TIMES);
+// What a player can train for. The first formats named are the main ones, and the rest are only for comparison.
+export const MAINS = {
+  slow: { name: '5-minute blitz and rapid', of: ['blitz', 'rapid'] }, rapid: { name: 'Rapid and classical', of: ['rapid'] }, blitz: { name: '5-minute blitz', of: ['blitz'] },
+  short: { name: 'Blitz under 5 minutes', of: ['short'] }, allblitz: { name: 'Blitz of any length', of: ['short', 'blitz'] }, bullet: { name: 'Bullet', of: ['bullet'] },
+};
 export const PERIODS = { 1: 'Last month', 3: 'Last 3 months', 6: 'Last 6 months', 12: 'Last year', 0: 'All time' };
 const TIME_TEXT = { bullet: 'bullet', short: 'short blitz', blitz: '5-minute blitz', rapid: 'rapid' };
 const PERIOD_TEXT = { 1: 'from the last month', 3: 'from the last 3 months', 6: 'from the last 6 months', 12: 'from the last year', 0: 'from all time' };
 const join = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l.at(-1);
-export const timeText = f => f.times.length === 4 ? 'games in every time control' : join(f.times.map(t => TIME_TEXT[t])) + ' games';
-export const gamesText = f => `games ${PERIOD_TEXT[f.period]}, ${f.times.length === 4 ? 'every time control' : join(f.times.map(t => TIME_TEXT[t]))}`;
+const lower = t => t[0].toLowerCase() + t.slice(1);
+export const timeText = f => `${lower(MAINS[f.main].name)} games`;
+export const gamesText = f => `games ${PERIOD_TEXT[f.period]}, ${lower(MAINS[f.main].name)}`;
 export const classOf = g => g.c === 'blitz' ? (g.s >= 300 ? 'blitz' : 'short') : g.c;
 export function since(period) {
   if (!+period) return 0;
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() - period); return +d;
 }
-export const chosen = (p, f) => { const from = since(f.period), t = new Set(f.times); return p.games.filter(g => g.t >= from && t.has(classOf(g))); };
+export const chosen = (p, f) => { const from = since(f.period), of = MAINS[f.main].of; return p.games.filter(g => g.t >= from && of.includes(classOf(g))); };
 export const inPeriod = (p, f) => { const from = since(f.period); return p.games.filter(g => g.t >= from); };
+// The main format to suggest: slower games when there are enough of them, because openings are easier to learn there.
+export function suggestMain(p, period) {
+  const n = {}; for (const g of inPeriod(p, { period })) n[classOf(g)] = (n[classOf(g)] || 0) + 1;
+  const { bullet = 0, short = 0, blitz = 0, rapid = 0 } = n;
+  if (rapid >= 100 && rapid >= blitz) return { main: 'rapid', why: 'you play plenty of rapid, and openings are easiest to learn in slower games' };
+  if (blitz + rapid >= 50) return blitz && rapid ? { main: 'slow', why: 'you have enough longer games, and openings are easiest to learn there' } : { main: blitz ? 'blitz' : 'rapid', why: 'you have enough longer games, and openings are easiest to learn there' };
+  if (short + blitz >= 30 && short + blitz >= bullet / 4) return { main: blitz ? 'allblitz' : 'short', why: 'it is the slowest format you play often' };
+  const top = PACE.reduce((a, b) => (n[b] || 0) > (n[a] || 0) ? b : a);
+  return { main: top, why: 'it is what you play most' };
+}
+// Makes sure a main format is chosen for this player, and keeps it until they change it.
+export function settle(p) {
+  const f = prefs();
+  if (f.main) return f;
+  const s = suggestMain(p, f.period);
+  return prefs({ main: s.main, why: s.why });
+}
 // true when the chosen period reaches further back than the games already read
 export const needsMore = (p, f) => !p.full && !p.stopped && since(f.period) < p.from;
 
@@ -122,11 +147,14 @@ export function savePlayer(p) {
 export function forgetPlayer() { try { localStorage.removeItem(KEY); } catch {} }
 const PREFS = 'opening-trainer-player-prefs';
 export function prefs(change) {
-  let p = { period: 12, times: ['blitz', 'rapid'], extra: [] };
+  let p = { period: 12, main: null, why: '', extra: [] };
   try { p = { ...p, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch {}
   if (!(p.period in PERIODS)) p.period = 12;
-  p.times = Object.keys(TIMES).filter(t => p.times?.includes(t));
-  if (!p.times.length) p.times = ['blitz', 'rapid'];
+  if (!(p.main in MAINS)) {                                  // earlier versions kept a list of time controls
+    const old = PACE.filter(t => p.times?.includes(t)).join();
+    p.main = Object.keys(MAINS).find(k => MAINS[k].of.join() === old) || (old.includes('blitz,rapid') ? 'slow' : null);
+  }
+  delete p.times; delete p.time;
   if (change) { p = { ...p, ...change }; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch {} }
   return p;
 }
@@ -213,46 +241,61 @@ const SWAP = { e5: { italian: 'scotch' }, c5: { alapin: 'opensic' }, e6: { frenc
 const FIT = { bd4: { caro: 'slav', scandib: 'slav', frenchb: 'qgd', open: 'qgd', sicb: 'kid' }, be4: { slav: 'caro', qgd: 'frenchb', kid: 'sicb', dutch: 'frenchb' } };
 const opName = id => OPENINGS.find(o => o.id === id).name;
 const stat = list => {
-  const n = list.length, score = n ? list.reduce((s, g) => s + g.r, 0) / n : 0, exp = n ? list.reduce((s, g) => s + expected(g), 0) / n : 0;
-  return { n, score, exp, diff: score - exp, sure: (score - exp) * n / (n + 30) };       // small samples are pulled towards zero
+  const n = list.length, w = list.reduce((s, g) => s + (g.q ?? 1), 0);         // q: a borrowed game counts for less than one
+  const score = n ? list.reduce((s, g) => s + g.r * (g.q ?? 1), 0) / w : 0, exp = n ? list.reduce((s, g) => s + expected(g) * (g.q ?? 1), 0) / w : 0;
+  return { n, w, score, exp, diff: score - exp, sure: (score - exp) * w / (w + 30) };       // small samples are pulled towards zero
 };
 export { stat };
 const group = (list, f) => { const o = {}; for (const x of list) (o[f(x)] ??= []).push(x); return o; };
 export const pct = x => Math.round(x * 100) + '%';
 export const points = d => { const p = Math.round(d * 100); return p === 0 ? 'level with what the ratings predict' : `${Math.abs(p)} ${Math.abs(p) === 1 ? 'point' : 'points'} ${p > 0 ? 'above' : 'below'} what the ratings predict`; };
 
+// "12 rapid and 80 5-minute blitz games" when formats are mixed, or nothing when all are from the main format
+const basis = list => {
+  if (!list.some(g => g.q)) return '';
+  const n = group(list, classOf);
+  return join(PACE.filter(c => n[c]).sort((a, b) => (n[a][0].q || 1) < (n[b][0].q || 1) ? 1 : -1).map(c => `${n[c].length} ${TIME_TEXT[c].replace('5-', 'five-')}`)) + ' games';
+};
 export function analyse(player, f) {
-  const { extra } = f;
-  const games = chosen(player, f).map(g => { const [slot, fam] = family(g); return { ...g, slot, fam }; });
-  const slots = {};
-  for (const [key, list] of Object.entries(group(games, g => g.slot))) {
+  const { extra } = f, main = MAINS[f.main].of, named = g => { const [slot, fam] = family(g); return { ...g, slot, fam }; };
+  const games = chosen(player, f).map(named);
+  /* Where the main format has too few games, borrow from the closest ones. A game one step away counts half, two steps a quarter. */
+  const step = c => Math.min(...main.map(m => Math.abs(PACE.indexOf(m) - PACE.indexOf(c))));
+  const near = PACE.filter(c => !main.includes(c) && step(c) <= 2).sort((a, b) => step(a) - step(b));
+  const other = group(inPeriod(player, f).filter(g => near.includes(classOf(g))).map(g => ({ ...named(g), q: step(classOf(g)) === 1 ? .5 : .25 })), g => g.slot);
+  const own = group(games, g => g.slot), slots = {}, used = [];
+  for (const key of new Set([...Object.keys(own), ...Object.keys(other)])) {
+    const list = [...(own[key] || [])];
+    for (const c of near) if (stat(list).w < 30) list.push(...(other[key] || []).filter(g => classOf(g) === c));
+    used.push(...list);
     const known = list.filter(g => g.fam !== NONE);
-    slots[key] = { key, title: SLOTS[key][0], ...stat(list), fams: Object.values(group(known, g => g.fam.key)).map(l => ({ ...l[0].fam, ...stat(l) })).sort((a, b) => b.n - a.n) };
+    slots[key] = { key, title: SLOTS[key][0], ...stat(list), own: (own[key] || []).length, basis: basis(list), fams: Object.values(group(known, g => g.fam.key)).map(l => ({ ...l[0].fam, ...stat(l), basis: basis(l) })).sort((a, b) => b.w - a.w) };
   }
-  const white = games.filter(g => g.w), black = games.filter(g => !g.w);
-  const e4 = white.filter(g => g.m.startsWith('e4 ')).length, d4 = white.filter(g => g.m.startsWith('d4 ')).length, rest = white.length - e4 - d4;
+  const white = games.filter(g => g.w), black = games.filter(g => !g.w), asWhite = white.length >= 10 ? white : used.filter(g => g.w), total = asWhite.length;
+  const e4 = asWhite.filter(g => g.m.startsWith('e4 ')).length, d4 = asWhite.filter(g => g.m.startsWith('d4 ')).length, rest = total - e4 - d4;
   const use = [];
-  const big = n => n >= 10 && n >= white.length * .25;
-  if (white.length < 10 || e4 >= Math.max(d4, rest) || big(e4)) use.push('e5', 'c5', 'e6', 'other');
-  if (white.length >= 10 && (d4 > Math.max(e4, rest) || big(d4))) use.push('d4');
-  if (white.length >= 10 && (rest > Math.max(e4, d4) || big(rest))) use.push('first');
+  const big = n => n >= 10 && n >= total * .25;
+  if (total < 10 || e4 >= Math.max(d4, rest) || big(e4)) use.push('e5', 'c5', 'e6', 'other');
+  if (total >= 10 && (d4 > Math.max(e4, rest) || big(d4))) use.push('d4');
+  if (total >= 10 && (rest > Math.max(e4, d4) || big(rest))) use.push('first');
   use.push('be4', 'bd4');
-  if ((slots.bother?.n || 0) >= 10) use.push('bother');
+  if ((slots.bother?.w || 0) >= 10) use.push('bother');
 
   const plan = {};
   const decide = key => {
-    const s = slots[key] || { key, title: SLOTS[key][0], n: 0, fams: [], diff: 0, sure: 0 }, offer = SLOTS[key][1], main = s.fams[0];
+    const s = slots[key] || { key, title: SLOTS[key][0], n: 0, w: 0, own: 0, basis: '', fams: [], diff: 0, sure: 0 }, offer = SLOTS[key][1], main = s.fams[0];
+    const lent = b => b ? ` Based on ${b}, because you have too few in your main format. The others count for less.` : '';
     const p = { slot: key, title: s.title, n: s.n, main, op: null, verdict: '', text: '' };
     const partner = plan[key === 'bd4' ? 'be4' : 'bd4']?.op, fit = FIT[key]?.[partner];
     const fresh = not => [fit, SWAP[key]?.[not], DEFAULT[key], ...offer].find(x => x && x !== not);
     if (key === 'first') return Object.assign(p, { verdict: 'none', text: `${s.n} games${main ? `, mostly ${main.name}` : ''}, ${pct(s.score)}, ${points(s.diff)}. There are no lines for this first move here yet.`, alt: !use.includes('d4') ? 'london' : null });
-    if (key === 'other' || key === 'bother') return Object.assign(p, { op: DEFAULT[key], verdict: s.n < 10 ? 'start' : s.sure <= -.015 ? 'repair' : 'keep', text: s.n < 10 ? `Only ${s.n} games here, so treat these lines as a starting point.` : `You score ${pct(s.score)} in ${s.n} games, ${points(s.diff)}.` });
-    if (s.n < 10 || !main) {
+    if (key === 'other' || key === 'bother') return Object.assign(p, { op: DEFAULT[key], verdict: s.w < 10 ? 'start' : s.sure <= -.015 ? 'repair' : 'keep', text: s.w < 10 ? `Only ${s.n} games here, so treat these lines as a starting point.` : `You score ${pct(s.score)} in ${s.n} games, ${points(s.diff)}.${lent(s.basis)}` });
+    if (s.w < 10 || !main) {
       const op = main?.lib || fresh();
       return Object.assign(p, { op, verdict: 'start', text: `Only ${s.n} ${s.n === 1 ? 'game' : 'games'} here, too few to judge. The ${opName(op)} is a sound place to start.` });
     }
-    const facts = `${main.name}, your main choice: ${pct(main.score)} in ${main.n} games, ${points(main.diff)}.`, thin = main.n < 50 ? ' That is a small sample, so take it as a hint.' : '';
-    const better = s.fams.find(f => f !== main && f.lib && f.n >= 10 && f.sure > main.sure + .02 && f.sure > -.015);
+    const facts = `${main.name}, your main choice: ${pct(main.score)} in ${main.n} games, ${points(main.diff)}.${lent(main.basis)}`, thin = main.w < 50 && !main.basis ? ' That is a small sample, so take it as a hint.' : '';
+    const better = s.fams.find(f => f !== main && f.lib && f.w >= 10 && f.sure > main.sure + .02 && f.sure > -.015);
     const bad = main.sure <= (main.lib ? -.04 : -.03);
     if (bad && (better || fresh(main.lib))) {
       const op = better?.lib || fresh(main.lib);
@@ -267,7 +310,7 @@ export function analyse(player, f) {
   const list = use.map(k => plan[k]);
   for (const p of list) {                                                    // a few words on why, for the banner
     const m = p.main, d = m && Math.round(m.diff * 100), s = slots[p.slot], all = s && (p.slot === 'other' || p.slot === 'bother') ? s : m;
-    const res = all && `${pct(all.score)} in ${all.n} games`, off = all && Math.round(all.diff * 100);
+    const res = all && `${pct(all.score)} in ${all.basis || `${all.n} games`}`, off = all && Math.round(all.diff * 100);
     p.short = p.verdict === 'start' ? `Only ${p.n} ${p.n === 1 ? 'game' : 'games'} so far` : p.verdict === 'replace' ? `Instead of the ${m.name}: ${res}, ${Math.abs(d)} below expected` : `${res}, ${off === 0 ? 'as expected' : `${Math.abs(off)} ${off > 0 ? 'above' : 'below'} expected`}`;
   }
   for (const p of list) if (p.alt) p.added = extra.includes(p.alt);
@@ -282,7 +325,7 @@ export function analyse(player, f) {
   const inSet = ALL.filter(l => set.includes(l.op.id)), ends = { w: {}, b: {} };
   for (const l of inSet) l.keys.forEach((k, i) => { if (i > 1) (ends[l.op.side][k] ??= []).push(l.id); });
   const seen = {}, reached = {};
-  for (const g of games) {
+  for (const g of used) {
     const side = g.w ? 'w' : 'b', path = walk(g.m.split(' '));
     let deep = null;
     path.forEach(n => { if (ends[side][n.key]) deep = ends[side][n.key]; });
@@ -300,9 +343,9 @@ export function analyse(player, f) {
   }
   const leaks = [];
   for (const x of Object.values(seen)) for (const [san, l] of Object.entries(x.by)) {
-    if (l.length < 4 || l.length < x.total * .25 || x.ply < 2) continue;
+    if (l.length < 4 || l.length < x.total * .25 || x.ply < 2) continue;                       // l and x.total include borrowed games
     const { line, ply } = x.opts[0];
-    leaks.push({ san, want: [...new Set(x.opts.map(o => o.san))], line: line.id, ply, fen: x.fen, total: x.total, ...stat(l) });
+    leaks.push({ san, want: [...new Set(x.opts.map(o => o.san))], line: line.id, ply, fen: x.fen, total: x.total, lent: l.filter(g => g.q).length, ...stat(l) });
   }
   leaks.sort((a, b) => b.n * (.1 - b.sure) - a.n * (.1 - a.sure));
   const rank = { replace: 0, repair: 1, start: 2, keep: 3 }, vOf = id => list.find(p => p.op === id)?.verdict || (id === 'nf3other' ? plan.e5.verdict : 'start');
@@ -312,5 +355,5 @@ export function analyse(player, f) {
   const weight = id => isNew(id) ? 0 : (reached[id] || 0) + 3 * (extraOf[id] || 0);
   const ids = inSet.map(l => l.id).sort((a, b) => weight(b) - weight(a));
   const ops = [...set].sort((a, b) => rank[vOf(a)] - rank[vOf(b)]);
-  return { games, white: stat(white), black: stat(black), all: stat(games), slots, plan: list, set, ops, order: ids, leaks: leaks.slice(0, 12), reached };
+  return { games, white: stat(white), black: stat(black), all: stat(games), slots, plan: list, set, ops, order: ids, leaks: leaks.slice(0, 12), reached, borrowed: used.length - games.length };
 }

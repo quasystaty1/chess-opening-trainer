@@ -2,7 +2,7 @@ import { Chess } from './chess.js';
 // A cached page from before this script needs a fresh copy, once.
 if (!document.getElementById('nav') && !sessionStorage.getItem('fresh')) { sessionStorage.setItem('fresh', 1); location.reload(); }
 import { LINES, ALL, OPENINGS } from './lines.js';
-import { analyse, savedPlayer, prefs, gamesText } from './player.js';
+import { analyse, savedPlayer, prefs, settle, gamesText } from './player.js';
 import { mountSetup, playerBar, wantsChange } from './setup.js';
 
 const $ = id => document.getElementById(id);
@@ -82,12 +82,12 @@ const VERDICT = { keep: 'Keep', repair: 'Repair', replace: 'Replace', start: 'St
 const pool = () => plan ? plan.ops.flatMap(o => plan.order.filter(id => LINES[id].op.id === o)).map(id => LINES[id]) : ALL;
 function usePlayer(p) {
   player = p;
-  const f = prefs();
+  const f = p && settle(p);
   plan = p ? analyse(p, f) : null;
   if (plan && !plan.set.length) plan = null;
   setupBand(); recommend(); library(); reviewButton();
 }
-// After a new period, time control or player: say what was rebuilt and which picks changed.
+// After a new period, format or player: say what was rebuilt and which picks changed.
 const pickOf = p => p.op || (p.added && p.alt) || null;
 function rebuild(p) {
   const old = plan && Object.fromEntries(plan.plan.map(x => [x.slot, x]));
@@ -100,7 +100,7 @@ function rebuild(p) {
     else if (a !== b) diff.push(`${where}: ${name(b)}, was ${name(a)}`);
     else if (o.verdict !== x.verdict) diff.push(`${where}: ${name(b)} is now “${VERDICT[x.verdict]}”, was “${VERDICT[o.verdict]}”`);
   }
-  $('rebuilt').innerHTML = `<strong>Your trainer was rebuilt from ${plan.games.length.toLocaleString()} ${esc(gamesText(prefs()))}.</strong> ${!old ? '' : diff.length ? `Changed: ${diff.map(esc).join('. ')}.` : 'The picks stayed the same.'} Your progress is untouched.`;
+  $('rebuilt').innerHTML = `<strong>Your trainer was rebuilt from ${plan.games.length.toLocaleString()} ${esc(gamesText(prefs()))}.</strong>${plan.borrowed ? ` Another ${plan.borrowed.toLocaleString()} from the closest formats fill the gaps and count for less.` : ''} ${!old ? '' : diff.length ? `Changed: ${diff.map(esc).join('. ')}.` : 'The picks stayed the same.'} Your progress is untouched.`;
   // show the new first pick, unless a practice run is under way
   if (!(S.mode === 'practice' && !S.done && S.ply) && !plan.set.includes(S.line.op.id)) open(firstOf(plan.ops[0]), 'learn');
 }
@@ -122,7 +122,7 @@ function setupBand() {
   const el = $('setup');
   if (window.claude) { $('nav').remove(); return el.remove(); }        // game sites can't be reached from inside Claude
   if (!player || changing) return mountSetup(el, p => { const same = p === player; changing = false; if (same) return usePlayer(p); plan = null; rebuild(p); const n = pool()[0]; if (n) open(n.id, 'learn'); }, player);
-  playerBar(el, player, plan?.games.length ?? 0, { page: ['player.html', 'See player data'], change: rebuild, lead: 'Build my trainer from' });
+  playerBar(el, player, plan?.games.length ?? 0, { page: ['player.html', 'See player data'], change: rebuild });
 }
 
 /* ---------- state ---------- */
