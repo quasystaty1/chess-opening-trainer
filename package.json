@@ -1,0 +1,9 @@
+{
+  "name": "chess-opening-trainer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node tools/check-lines.mjs",
+    "start": "python3 -m http.server 8000"
+  }
+}

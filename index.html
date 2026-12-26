@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Opening trainer</title>
+<meta name="claude:search" content="A chess opening trainer with a playable board. Step through opening lines for White and Black with the idea behind each key move, then play them from memory and get feedback. Missed lines come back for review on a spaced schedule. Plum board beside a coach panel; similar to a chess repertoire or flashcard drill app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Source+Sans+3:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="stage" aria-label="Board">
+    <header>
+      <h1>Opening trainer</h1>
+      <button id="review" class="sun">Review</button>
+    </header>
+    <div id="boardwrap">
+      <div id="board" role="group" aria-label="Chess board"></div>
+      <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+    </div>
+    <div id="boardbar">
+      <button id="first" aria-label="Back to the start">⏮</button>
+      <button id="prev" aria-label="Previous move">◀</button>
+      <button id="next" aria-label="Next move">▶</button>
+      <button id="last" aria-label="Go to the end">⏭</button>
+      <button id="flip">Flip board</button>
+    </div>
+  </section>
+  <section id="coach" aria-label="Coach">
+    <p id="opname"></p>
+    <h2 id="linename"></h2>
+    <div id="tabs" role="group" aria-label="Mode">
+      <button id="tlearn">Learn</button><button id="tprac">Practice</button>
+    </div>
+    <div id="say" aria-live="polite"></div>
+    <div id="acts"></div>
+    <ol id="moves" aria-label="Moves"></ol>
+    <div id="about"></div>
+  </section>
+</main>
+<section id="lib">
+  <div class="in">
+    <div id="libhead">
+      <h2>Your openings</h2>
+      <div id="filter" role="group" aria-label="Show openings for">
+        <button id="fall" data-f="">All</button><button id="fw" data-f="w">White</button><button id="fb" data-f="b">Black</button>
+      </div>
+    </div>
+    <p id="source"></p>
+    <div id="ops"></div>
+    <div id="weak"></div>
+    <p id="saved"></p>
+  </div>
+</section>
+<script type="module" src="app.js"></script>
+</body>
+</html>
